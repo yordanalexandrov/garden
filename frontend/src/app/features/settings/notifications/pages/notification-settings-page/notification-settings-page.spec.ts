@@ -20,6 +20,7 @@ describe('Phase 26 notification settings page', () => {
     requestPermission: vi.fn(),
     subscribe: vi.fn(),
     unsubscribe: vi.fn(),
+    getExistingSubscription: vi.fn(),
   };
   const notificationsApi = {
     listSubscriptions: vi.fn(),
@@ -33,6 +34,7 @@ describe('Phase 26 notification settings page', () => {
     browserPush.requestPermission.mockResolvedValue('granted');
     browserPush.subscribe.mockResolvedValue({ status: 'subscribed', subscription: SUBSCRIPTION_PAYLOAD });
     browserPush.unsubscribe.mockResolvedValue(true);
+    browserPush.getExistingSubscription.mockResolvedValue(null);
     notificationsApi.listSubscriptions.mockReturnValue(of({ items: [] }));
     notificationsApi.registerSubscription.mockReturnValue(of({ registered: true }));
     notificationsApi.deactivateSubscription.mockReturnValue(of({ deactivated: true }));
@@ -103,17 +105,72 @@ describe('Phase 26 notification settings page', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('blocked');
   });
 
-  it('deactivates a registered device through the backend', async () => {
+  it('deactivates a remote device without unsubscribing the local browser', async () => {
+    // Local browser is subscribed to endpoint /local; the row being deactivated
+    // is a different device (/remote).
+    browserPush.getExistingSubscription.mockResolvedValue({
+      endpoint: 'https://push-service.example/local',
+      keys: { p256dh: 'p', auth: 'a' },
+    });
+    const remoteDevice = {
+      id: 'sub-remote',
+      endpoint: 'https://push-service.example/remote',
+      isActive: true,
+      createdAt: '2026-05-13T12:00:00.000Z',
+    };
+    notificationsApi.listSubscriptions.mockReturnValue(of({ items: [remoteDevice] }));
+    const fixture = TestBed.createComponent(NotificationSettingsPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    await fixture.componentInstance.deactivate(remoteDevice);
+    fixture.detectChanges();
+
+    expect(notificationsApi.deactivateSubscription).toHaveBeenCalledWith('sub-remote');
+    expect(browserPush.unsubscribe).not.toHaveBeenCalled();
+  });
+
+  it('unsubscribes the local browser only when deactivating this device', async () => {
+    browserPush.getExistingSubscription.mockResolvedValue({
+      endpoint: 'https://push-service.example/local',
+      keys: { p256dh: 'p', auth: 'a' },
+    });
+    const localDevice = {
+      id: 'sub-local',
+      endpoint: 'https://push-service.example/local',
+      isActive: true,
+      createdAt: '2026-05-13T12:00:00.000Z',
+    };
+    notificationsApi.listSubscriptions.mockReturnValue(of({ items: [localDevice] }));
+    const fixture = TestBed.createComponent(NotificationSettingsPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    await fixture.componentInstance.deactivate(localDevice);
+    fixture.detectChanges();
+
+    expect(notificationsApi.deactivateSubscription).toHaveBeenCalledWith('sub-local');
+    expect(browserPush.unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports enabled only when this device is registered, not when only another device is', async () => {
+    browserPush.getPermission.mockReturnValue('granted');
+    browserPush.getExistingSubscription.mockResolvedValue(null); // this browser not subscribed
     notificationsApi.listSubscriptions.mockReturnValue(
-      of({ items: [{ id: 'sub-1', endpoint: 'https://push-service.example/a', isActive: true, createdAt: '2026-05-13T12:00:00.000Z' }] }),
+      of({
+        items: [
+          { id: 'sub-other', endpoint: 'https://push-service.example/other', isActive: true, createdAt: '2026-05-13T12:00:00.000Z' },
+        ],
+      }),
     );
     const fixture = TestBed.createComponent(NotificationSettingsPage);
     fixture.detectChanges();
-
-    await fixture.componentInstance.deactivate('sub-1');
+    await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(notificationsApi.deactivateSubscription).toHaveBeenCalledWith('sub-1');
+    // Another device is registered, but not this browser → not enabled here.
+    expect(fixture.componentInstance.isEnabled()).toBe(false);
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('enabled on this device');
   });
 
   it('renders a canonical API error when the subscription list fails to load', () => {

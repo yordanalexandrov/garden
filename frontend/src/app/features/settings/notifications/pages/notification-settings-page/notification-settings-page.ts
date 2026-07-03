@@ -45,11 +45,21 @@ export class NotificationSettingsPage {
   readonly listError = signal<ApiError | null>(null);
   readonly busy = signal(false);
   readonly actionMessage = signal<string | null>(null);
+  /** Endpoint of this browser's current push subscription, if any. */
+  readonly localEndpoint = signal<string | null>(null);
 
   readonly isSupported = computed(() => this.support() === 'supported');
   readonly isBlocked = computed(() => this.permission() === 'denied');
   readonly canEnable = computed(() => this.isSupported() && this.permission() !== 'denied' && !this.busy());
-  readonly isEnabled = computed(() => this.permission() === 'granted' && this.subscriptions().length > 0);
+  /** True only when *this* device (its endpoint) is registered and permitted. */
+  readonly isEnabled = computed(() => {
+    const endpoint = this.localEndpoint();
+    return (
+      this.permission() === 'granted' &&
+      endpoint !== null &&
+      this.subscriptions().some((subscription) => subscription.endpoint === endpoint)
+    );
+  });
 
   readonly unsupportedReason = computed<string | null>(() => reasonCopy(this.support()));
 
@@ -59,6 +69,7 @@ export class NotificationSettingsPage {
 
   constructor() {
     this.refreshBrowserState();
+    void this.syncLocalEndpoint();
     this.loadSubscriptions();
   }
 
@@ -66,6 +77,16 @@ export class NotificationSettingsPage {
   refreshBrowserState(): void {
     this.support.set(this.browserPush.getSupport());
     this.permission.set(this.browserPush.getPermission());
+  }
+
+  /** Reads this browser's existing subscription endpoint (no prompt, no create). */
+  private async syncLocalEndpoint(): Promise<void> {
+    try {
+      const existing = await this.browserPush.getExistingSubscription();
+      this.localEndpoint.set(existing?.endpoint ?? null);
+    } catch {
+      this.localEndpoint.set(null);
+    }
   }
 
   loadSubscriptions(): void {
@@ -130,7 +151,7 @@ export class NotificationSettingsPage {
     await this.enableNotifications();
   }
 
-  async deactivate(subscriptionId: string): Promise<void> {
+  async deactivate(subscription: PushSubscriptionListItem): Promise<void> {
     if (this.busy()) {
       return;
     }
@@ -139,9 +160,16 @@ export class NotificationSettingsPage {
     this.actionMessage.set(null);
 
     try {
-      await firstValueFrom(this.notificationsApi.deactivateSubscription(subscriptionId));
+      await firstValueFrom(this.notificationsApi.deactivateSubscription(subscription.id));
+
+      // Only unsubscribe this browser when the deactivated row is this device's
+      // own subscription; deactivating another device must not disable this one.
       // Backend deactivation is authoritative; browser unsubscribe is best-effort.
-      await this.browserPush.unsubscribe().catch(() => false);
+      if (subscription.endpoint === this.localEndpoint()) {
+        await this.browserPush.unsubscribe().catch(() => false);
+        await this.syncLocalEndpoint();
+      }
+
       this.loadSubscriptions();
     } catch (error) {
       this.actionMessage.set(mapApiError(error).message);
@@ -153,6 +181,8 @@ export class NotificationSettingsPage {
   private async registerSubscription(subscription: RegisterPushSubscriptionRequest): Promise<void> {
     try {
       await firstValueFrom(this.notificationsApi.registerSubscription(subscription));
+      // Track the just-registered endpoint as this device's local subscription.
+      this.localEndpoint.set(subscription.endpoint);
       this.actionMessage.set('Notifications enabled on this device.');
       this.loadSubscriptions();
     } catch (error) {
