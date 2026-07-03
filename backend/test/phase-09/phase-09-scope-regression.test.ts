@@ -5,15 +5,10 @@ import { describe, expect, it } from "vitest";
 const repoRoot = new URL("../../../", import.meta.url).pathname;
 
 describe("Phase 9 scope regression", () => {
-  it("does not add MCP or push provider behavior outside later phases", () => {
+  it("does not add MCP behavior outside later phases", () => {
+    // Push notifications (PushPort) are implemented in Phase 25; MCP tooling
+    // remains deferred to a later phase and must not appear in backend source yet.
     expect(listFiles("backend/src").filter((path) => path.includes("mcp"))).toEqual([]);
-
-    const backendSource = listFiles("backend/src")
-      .filter((path) => path.endsWith(".ts"))
-      .map((path) => readFileSync(join(repoRoot, path), "utf8"))
-      .join("\n");
-
-    expect(backendSource).not.toContain("PushPort");
   });
 
   it("does not implement activity consumption movements in Phase 9", () => {
