@@ -15,6 +15,7 @@ const environment = {
   apiBaseUrl: '/api/v1',
   supabaseAuthUrl: '',
   supabaseAnonKey: '',
+  vapidPublicKey: '',
 };
 
 describe('LoginPage', () => {

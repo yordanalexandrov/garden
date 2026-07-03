@@ -61,7 +61,14 @@ export const routes: Routes = [
     path: 'settings',
     children: [
       placeholderRoute('', 'Settings', 'full'),
-      placeholderRoute('notifications', 'Notification Settings'),
+      {
+        path: 'notifications',
+        title: 'Notification Settings',
+        loadComponent: () =>
+          import(
+            './features/settings/notifications/pages/notification-settings-page/notification-settings-page'
+          ).then((module) => module.NotificationSettingsPage),
+      },
       placeholderRoute('account', 'Account Settings'),
     ],
   },

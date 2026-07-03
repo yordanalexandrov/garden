@@ -1,6 +1,6 @@
 # Gardening Helper - Implementation Status Handoff
 
-Last updated: 2026-07-02 (AI plant ingestion enhancement: photo, group, variety, follow-up questions and refine flow)
+Last updated: 2026-07-03 (Phase 26 Frontend Notifications and PWA Registration implemented)
 
 This file tracks implementation progress only. It does not replace the source-of-truth specs, domain rules, canonical API contract, or task documents. If this file conflicts with a higher-priority document, follow the source-of-truth priority in `AGENTS.md`.
 
@@ -8,13 +8,13 @@ Implementation agents must update this file in the same branch/PR whenever phase
 
 ## Current Position
 
-- Last implemented phase: Phase 24.5 - OpenAI Production AI Provider Adapter.
-- Last implemented step: Phase 24.5 Step 3 - Verification and PR Readiness.
-- Last implemented step file: `docs/implementation-phases/phase-24.5/03-phase-24.5-verification-and-pr-readiness.md`.
-- Last implementation commit observed: Phase 24.5 OpenAI Production AI Provider Adapter on `feature/openai-ai-adapter`.
-- Next implementation phase: Phase 25 - Backend Push Notifications and Worker Scheduler.
-- Next implementation step: Phase 25 Step 1 - Notifications Module Contracts, Validation, and Route Wiring.
-- Next implementation step file: `docs/implementation-phases/phase-25/01-notifications-module-contracts.md`.
+- Last implemented phase: Phase 26 - Frontend Notifications and PWA Registration.
+- Last implemented step: Phase 26 Step 7 - Verification and PR Readiness.
+- Last implemented step file: `docs/implementation-phases/phase-26/07-phase-26-verification-and-pr-readiness.md`.
+- Last implementation commit observed: Phase 26 Frontend Notifications and PWA Registration on `feature/frontend-notifications` (consumes Phase 25 backend push APIs from `feature/backend-push-worker`, PR #117).
+- Next implementation phase: Phase 27 - Deployment Hardening and Readiness.
+- Next implementation step: Phase 27 Step 1 (see `docs/implementation-phases/phase-27/`).
+- Note: Phase 25 (backend push notifications and worker) is implemented on a separate PR (#117); Phase 26 depends on it and must merge after Phase 25.
 - Phase 24.5 implemented: installed `openai` npm package (v6.42.0), OpenAiAdapter behind AiPort (ingestProduct/suggestBedPlan/assistProblem using Chat Completions json_object mode), type-safe normalization of OpenAI JSON responses into NormalizedSuggestion[], APIError/AuthenticationError/RateLimitError/APIConnectionError mapping to AiProviderError without key leakage, factory registration for AI_PROVIDER=openai, env.example documentation with supported model examples, 9 unit tests with mocked OpenAI SDK. 280 backend tests pass.
 - Phase 24.5 accuracy tuning (2026-06-14): product ingestion was under-detecting products and omitting spraying rules. Set deterministic `temperature: 0` for all OpenAI extraction calls; rewrote the `ingestProduct` prompt to mandate a spraying/application rule for sprayable plant-protection products with honest-uncertainty warnings and input-language free text; switched `ingestProduct` to strict `json_schema` Structured Outputs enforcing valid category/unit enums; product_rule is normalized so all-null (non-sprayable) rules are dropped while partial rules (e.g. dilution-only) are kept. Recommended `AI_MODEL` updated to `gpt-5.4` (alternatives gpt-5.4-mini / gpt-5.5) in env.example. Added 3 adapter unit tests (temperature+schema assertion, all-null rule dropped, dilution-only rule kept); AI adapter suite passes 12/12. No API contract, schema, or domain-invariant changes — AI output remains a suggestion, not business truth.
 - Phase 24.5 web search for product ingestion (2026-06-14): migrated `ingestProduct` from Chat Completions to the OpenAI Responses API so it can call the hosted `web_search` tool to look up products the model does not already know (official label / SDS). The prompt instructs the model to prefer official/manufacturer/regulatory sources, never invent doses, and cite the sources it used in `warnings`. Web search runs on OpenAI's side (no extra outbound access from this server). Added `AI_WEB_SEARCH` backend-only config (default enabled; set `false` to disable) wired through `createAiAdapter` into a new `OpenAiAdapterOptions.webSearch`. `suggestBedPlan`/`assistProblem` remain on Chat Completions. Shared OpenAI error mapping extracted to `mapError`. Added 2 adapter tests (web_search tool present when enabled, omitted when disabled); backend suite 284 pass / 216 skipped. Still a suggestion-only flow through the existing accept/reject workflow.
@@ -22,7 +22,7 @@ Implementation agents must update this file in the same branch/PR whenever phase
 - Phase 24 implemented: AiApiService (productIngestion/bedPlanning/problemAssist/acceptSuggestion/rejectSuggestion), shared AiSuggestionCard component (OnPush, accept/reject/edit payload, status badge, entity links), AI landing page with three feature cards, ProductIngestionPage (reactive form, suggestion state management), BedPlanningPage (bed/year/candidates form, bed_plan payload renderer), ProblemAssistPage (radio input mode, problem_summary payload renderer, not-a-diagnosis advisory copy), lazy ai.routes.ts, global AI CSS classes, angular.json budget update, and boundary check script extension with AI-specific violation patterns. 206 frontend tests pass.
 - Phase 25 executable task docs are ready for Backend Push Notifications and Worker Scheduler planning; Phase 25 is not implemented.
 - Phase 25 executable task docs are ready for Backend Push Notifications and Worker Scheduler planning; Phase 25 is not implemented.
-- Phase 26 executable task docs are ready for Frontend Notifications and PWA Registration planning; Phase 26 is not implemented.
+- Phase 26 implemented: frontend notifications and PWA push registration on `feature/frontend-notifications`. Added a frontend-safe `vapidPublicKey` environment field + `VAPID_PUBLIC_KEY` config token (no private key in frontend). Added the `features/settings/notifications` feature: typed `NotificationsApiService` (register/list/deactivate through the existing `ApiClient`), a testable `BrowserPushSubscriptionService` (capability/permission detection, VAPID key→Uint8Array conversion, `PushManager` subscribe with `userVisibleOnly` + public key, existing-subscription reuse, unsubscribe; no backend calls), and a `/settings/notifications` page rendering permission/support/blocked/unsupported states, an explicit user-initiated enable→register flow, read-only backend device list, deactivate, re-register, and canonical API error display. Added a `Notifications` app-shell nav entry (route-resolution test generalized for nested routes). Extended `scripts/check-pwa-and-boundaries.mjs` with Phase 26 checks (no `push_subscriptions` table access, no reminder timers/payload fields in notification code, no auto permission request at startup) and self-tests. Tasks/calendar/dashboard remain fully usable when notifications are unsupported/denied/disabled; startup never auto-requests permission or auto-registers. Tests: 280 frontend pass; typecheck/lint/build/`check:frontend-boundaries` green. No backend or API contract changes (consumes Phase 25 push API section 23).
 - Phase 20 completed frontend dashboard widgets, task list/detail/actions, calendar month/agenda views, typed API services, route wiring, and focused frontend/boundary tests.
 - Phase 21 completed backend WeatherPort/adapters, account-scoped place forecast endpoint, rain confirmation endpoint and persistence, canonical DTOs, provider error mapping, and focused regression/static tests.
 - Phase 22 completed frontend Weather UX using the Phase 21 backend weather endpoints.
@@ -64,7 +64,7 @@ Note: Phase 6 completed the backend growing-structure API for perennials, beds, 
 - [x] Phase 24 - Frontend AI Assistant Pages - implemented.
 - [x] Phase 24.5 - OpenAI Production AI Provider Adapter - implemented.
 - [ ] Phase 25 - Backend Push Notifications and Worker Scheduler - not implemented; task docs ready.
-- [ ] Phase 26 - Frontend Notifications and PWA Registration - not implemented; task docs ready.
+- [x] Phase 26 - Frontend Notifications and PWA Registration - implemented on `feature/frontend-notifications` (depends on Phase 25 PR #117).
 - [ ] Phase 27 - Deployment and Operations Readiness - not implemented; top-level spec only.
 - [ ] Phase 28 - Final Hardening and Acceptance - not implemented; top-level spec only.
 
@@ -356,15 +356,15 @@ Not implemented; task docs ready in `docs/implementation-phases/phase-25/`.
 
 ### Phase 26 - Frontend Notifications and PWA Registration
 
-Not implemented; task docs ready in `docs/implementation-phases/phase-26/`.
+Implemented on `feature/frontend-notifications`.
 
-- [ ] Step 1 - Notifications API Services, Config, and Feature Scaffold.
-- [ ] Step 2 - Browser Service Worker Push Subscription Support.
-- [ ] Step 3 - Notification Settings Page and Permission States.
-- [ ] Step 4 - Subscription Register, Deactivate, and Re-register Flow.
-- [ ] Step 5 - App Shell PWA Status and Graceful Degradation.
-- [ ] Step 6 - Phase 26 Frontend Regression, Boundary, and Error Tests.
-- [ ] Step 7 - Phase 26 Verification and PR Readiness.
+- [x] Step 1 - Notifications API Services, Config, and Feature Scaffold.
+- [x] Step 2 - Browser Service Worker Push Subscription Support.
+- [x] Step 3 - Notification Settings Page and Permission States.
+- [x] Step 4 - Subscription Register, Deactivate, and Re-register Flow.
+- [x] Step 5 - App Shell PWA Status and Graceful Degradation.
+- [x] Step 6 - Phase 26 Frontend Regression, Boundary, and Error Tests.
+- [x] Step 7 - Phase 26 Verification and PR Readiness.
 
 
 ## Next Phase Step Checklist

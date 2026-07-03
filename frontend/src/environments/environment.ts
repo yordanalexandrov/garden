@@ -5,4 +5,5 @@ export const environment: FrontendEnvironment = {
   apiBaseUrl: '/api/v1',
   supabaseAuthUrl: '',
   supabaseAnonKey: '',
+  vapidPublicKey: '',
 };
