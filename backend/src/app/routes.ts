@@ -12,6 +12,7 @@ import { registerCalendarRoutes } from "../modules/calendar/calendar.routes.js";
 import { registerDashboardRoutes } from "../modules/dashboard/dashboard.routes.js";
 import { registerHealthRoutes } from "../modules/health/health.routes.js";
 import { registerInventoryRoutes, registerProductInventoryRoutes } from "../modules/inventory/inventory.routes.js";
+import { registerPushRoutes } from "../modules/notifications/notifications.routes.js";
 import { registerBedPersistentPlantsRoutes, registerPersistentBedPlantsRoutes } from "../modules/plantings/persistent-bed-plants.routes.js";
 import { registerBedPlantingsRoutes, registerYearlyBedPlantingsRoutes } from "../modules/plantings/yearly-bed-plantings.routes.js";
 import { registerPerennialsRoutes, registerPlacePerennialsRoutes } from "../modules/perennials/perennials.routes.js";
@@ -72,6 +73,7 @@ export const registerApiRoutes: FastifyPluginAsync<ApiRouteOptions> = async (app
   await app.register(registerCalendarRoutes, { prefix: "/calendar", ...businessRouteOptions });
   await app.register(registerDashboardRoutes, { prefix: "/dashboard", ...businessRouteOptions });
   await app.register(registerAiRoutes, { prefix: "/ai", ...businessRouteOptions });
+  await app.register(registerPushRoutes, { prefix: "/push", ...businessRouteOptions });
 
   if (options.enableTestRoutes === true) {
     await app.register(registerTestRoutes, { prefix: "/__test" });
