@@ -50,6 +50,7 @@ describe("business route dependency wiring", () => {
     const productsResponse = await app.inject({ method: "GET", url: "/api/v1/products" });
     const inventoryResponse = await app.inject({ method: "GET", url: "/api/v1/inventory" });
     const tasksResponse = await app.inject({ method: "GET", url: "/api/v1/tasks" });
+    const schedulesResponse = await app.inject({ method: "GET", url: "/api/v1/schedules" });
     const forecastResponse = await app.inject({
       method: "GET",
       url: "/api/v1/places/11111111-1111-4111-8111-111111111111/weather/forecast"
@@ -67,6 +68,7 @@ describe("business route dependency wiring", () => {
     expect(productsResponse.statusCode).toBe(401);
     expect(inventoryResponse.statusCode).toBe(401);
     expect(tasksResponse.statusCode).toBe(401);
+    expect(schedulesResponse.statusCode).toBe(401);
     expect(forecastResponse.statusCode).toBe(401);
     expect(confirmRainResponse.statusCode).toBe(401);
     expect(calendarResponse.statusCode).toBe(401);
