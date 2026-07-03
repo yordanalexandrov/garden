@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { loadConfig, type AppConfig } from "../../src/config/config.js";
 import { LOG_REDACTION_PATHS } from "../../src/config/logger.js";
@@ -49,6 +49,25 @@ describe("ReminderDeliveryWorker wiring", () => {
       worker.stop();
     }).not.toThrow();
     expect(push.sentReminders).toHaveLength(0);
+  });
+
+  it("keeps the event loop alive so the standalone worker does not exit between passes", () => {
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+    const worker = new ReminderDeliveryWorker({
+      config: testConfig({ REMINDER_JOB_INTERVAL_SECONDS: "30" }),
+      db: stubDbClient(),
+      pushPort: new TestPushAdapter()
+    });
+
+    worker.start();
+
+    // The scheduled timer must be referenced; an unref'd timer would let the
+    // standalone `npm run worker` process exit immediately (the pg pool is lazy).
+    const timer = setTimeoutSpy.mock.results.at(-1)?.value as NodeJS.Timeout;
+    expect(timer.hasRef()).toBe(true);
+
+    worker.stop();
+    setTimeoutSpy.mockRestore();
   });
 
   it("rejects invalid reminder job interval configuration", () => {

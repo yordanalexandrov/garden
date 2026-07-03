@@ -71,15 +71,18 @@ describeDatabase("Reminder delivery worker with database", () => {
     expect(await taskStatus(pool, Ids.suggestedTaskA)).toBe("suggested");
   });
 
-  it("marks a reminder sent when the account has no active subscriptions", async () => {
+  it("marks a reminder failed (not sent) when the account has no active subscriptions", async () => {
     const push = new TestPushAdapter();
     const service = buildService(push);
 
     const result = await service.deliverDueReminders(NOW);
 
-    expect(result.sent).toBe(2);
+    expect(result.failed).toBe(2);
+    expect(result.sent).toBe(0);
     expect(push.sentReminders).toHaveLength(0);
-    expect(await reminderStatus(pool, Ids.dueReminderA)).toBe("sent");
+    expect(await reminderStatus(pool, Ids.dueReminderA)).toBe("failed");
+    // Delivery status changes never touch task state.
+    expect(await taskStatus(pool, Ids.plannedTaskA)).toBe("planned");
   });
 
   it("marks a reminder failed on provider failure and leaves the task untouched", async () => {

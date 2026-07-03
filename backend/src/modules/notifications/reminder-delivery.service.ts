@@ -77,9 +77,15 @@ export class ReminderDeliveryService {
     const subscriptions = await this.pushSubscriptionsRepository.listActiveByAccount(reminder.accountId);
 
     if (subscriptions.length === 0) {
-      // No active target device. Mark processed so it is not re-scanned forever.
-      await this.reminderRepository.markReminderSent(reminder.reminderId, now);
-      return true;
+      // Nothing was delivered because the account has no active device. Record a
+      // failed (not sent) terminal status so it is not re-scanned forever and the
+      // status does not misrepresent a delivery that never happened.
+      await this.reminderRepository.markReminderFailed(reminder.reminderId);
+      this.logger?.warn(
+        { reminderId: reminder.reminderId, accountId: reminder.accountId },
+        "No active push subscription for due reminder"
+      );
+      return false;
     }
 
     const payload = buildReminderPayload(reminder);

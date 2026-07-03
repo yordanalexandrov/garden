@@ -75,12 +75,13 @@ export class ReminderDeliveryWorker {
       return;
     }
 
+    // The timer must keep the event loop alive so the standalone worker
+    // process (`npm run worker`) stays running between passes; the pg pool is
+    // lazy and holds no socket until the first query. In-process use is safe
+    // because the server calls stop() on close, which clears this timer.
     this.timer = setTimeout(() => {
       void this.tick();
     }, this.intervalMs);
-
-    // Do not keep the process alive solely for the worker timer.
-    this.timer.unref?.();
   }
 
   private async tick(): Promise<void> {

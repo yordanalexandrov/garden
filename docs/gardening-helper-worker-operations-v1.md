@@ -16,6 +16,15 @@ process roles:
 - **Worker process** (`npm run worker` → `dist/worker.js`): the sole owner of
   scanning due `task_reminders` and sending notifications through `PushPort`.
 
+Run **exactly one** delivery loop. The in-process worker (`WORKER_ENABLED=true`
+on the API) and the standalone worker process are **mutually exclusive** — enable
+one or the other, never both. Running both makes two loops scan the same
+`scheduled` reminders concurrently and send each notification twice (the status
+guard prevents a double status change, but not the duplicate push). For a
+single-node deployment set `WORKER_ENABLED=true` and do not run `npm run worker`;
+for a separate worker container set `WORKER_ENABLED=false` on the API and run
+`npm run worker`.
+
 There is no frontend timer and no client-owned reminder scheduling.
 
 ## What the worker does

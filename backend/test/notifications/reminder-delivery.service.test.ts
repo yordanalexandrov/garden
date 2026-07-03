@@ -138,7 +138,7 @@ describe("ReminderDeliveryService", () => {
     expect(reminders.failed).toEqual([]);
   });
 
-  it("marks a reminder sent when the account has no active subscriptions", async () => {
+  it("marks a reminder failed (not sent) when the account has no active subscriptions", async () => {
     const reminders = new FakeReminderRepository([dueReminder()]);
     const subs = new FakeSubscriptionsRepository(new Map());
     const push = new RecordingPushPort();
@@ -146,9 +146,10 @@ describe("ReminderDeliveryService", () => {
 
     const result = await service.deliverDueReminders(NOW);
 
-    expect(result).toEqual({ processed: 1, sent: 1, failed: 0, skipped: 0 });
+    expect(result).toEqual({ processed: 1, sent: 0, failed: 1, skipped: 0 });
     expect(push.sends).toHaveLength(0);
-    expect(reminders.sent).toHaveLength(1);
+    expect(reminders.sent).toHaveLength(0);
+    expect(reminders.failed).toEqual(["22222222-2222-4222-8222-222222222222"]);
   });
 
   it("marks a reminder failed when every send fails and never touches task state", async () => {
