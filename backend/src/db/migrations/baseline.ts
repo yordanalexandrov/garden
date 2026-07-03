@@ -64,6 +64,12 @@ export const BASELINE_MIGRATIONS = [
     label: "problems archive",
     filePath: resolve(docsDir, "009_problems_archive.sql"),
     containsSeedData: false
+  },
+  {
+    id: "010",
+    label: "recurring schedules",
+    filePath: resolve(docsDir, "010_schedules.sql"),
+    containsSeedData: false
   }
 ] as const satisfies readonly BaselineMigration[];
 
