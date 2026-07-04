@@ -56,6 +56,8 @@ const selectedScopeKeys: Partial<Record<TargetScopeType, keyof TargetSelection>>
 })
 export class BulkTargetSelector {
   readonly placeId = input<string | null>(null);
+  readonly initialScope = input<TargetScopeType | null>(null);
+  readonly initialSelectedIds = input<readonly string[] | null>(null);
   readonly intentChange = output<BulkTargetIntent>();
 
   readonly scopeOptions = TARGET_SCOPE_TYPES;
@@ -64,6 +66,7 @@ export class BulkTargetSelector {
   readonly options = signal<readonly TargetOption[]>([]);
   readonly loading = signal(false);
   readonly empty = signal(false);
+  private pendingSelection = signal<readonly string[] | null>(null);
 
   private readonly bedsApi = inject(BedsApiService);
   private readonly perennialsApi = inject(PerennialsApiService);
@@ -71,9 +74,16 @@ export class BulkTargetSelector {
   private readonly persistentPlantsApi = inject(PersistentBedPlantsApiService);
   private readonly destroyRef = inject(DestroyRef);
 
+  private initialized = false;
+
   constructor() {
     effect(() => {
       const currentPlaceId = this.placeId();
+      if (!this.initialized && this.initialScope()) {
+        this.initialized = true;
+        this.scope.setValue(this.initialScope() as TargetScopeType, { emitEvent: false });
+        this.pendingSelection.set(this.initialSelectedIds() ?? null);
+      }
       this.selectedIds.setValue([], { emitEvent: false });
       this.loadOptions(currentPlaceId, this.scope.value);
       untracked(() => this.emitIntent());
@@ -132,6 +142,7 @@ export class BulkTargetSelector {
           this.options.set(options);
           this.empty.set(options.length === 0 && scope !== 'whole_place');
           this.loading.set(false);
+          this.applyPendingSelection(options);
           this.emitIntent();
         },
         error: () => {
@@ -178,6 +189,20 @@ export class BulkTargetSelector {
         return forkJoin(calls).pipe(map((groups) => groups.flat()));
       }),
     );
+  }
+
+  private applyPendingSelection(options: readonly TargetOption[]): void {
+    const pending = this.pendingSelection();
+    if (pending === null || !this.requiresSelection()) {
+      return;
+    }
+
+    const available = new Set(options.map((option) => option.id));
+    this.selectedIds.setValue(
+      pending.filter((id) => available.has(id)),
+      { emitEvent: false },
+    );
+    this.pendingSelection.set(null);
   }
 
   private emitIntent(): void {

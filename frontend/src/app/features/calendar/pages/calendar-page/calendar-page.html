@@ -134,6 +134,14 @@
               <span>{{ item.scheduledTime }} · поливане ({{ item.status }})</span>
               @if (item.status === 'pending' || item.status === 'snoozed' || item.status === 'missed') {
                 <span class="agenda-row__schedule-actions">
+                  <a
+                    mat-button
+                    color="primary"
+                    [routerLink]="['/activities/new']"
+                    [queryParams]="{ occurrenceId: item.id }"
+                  >
+                    Полей
+                  </a>
                   <button
                     mat-button
                     type="button"

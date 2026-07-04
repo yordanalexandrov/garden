@@ -137,6 +137,7 @@ export interface CreateActivityRequest {
   readonly notes?: string | null;
   readonly productUsages?: readonly ActivityProductUsageRequest[];
   readonly allowInventoryShortage: boolean;
+  readonly sourceOccurrenceId?: string | null;
 }
 
 export interface CreateActivityResult {
@@ -145,6 +146,7 @@ export interface CreateActivityResult {
   readonly quarantinePeriods: readonly QuarantinePeriodSummary[];
   readonly suggestedTasks: readonly SuggestedTaskSummary[];
   readonly warnings: readonly string[];
+  readonly closedOccurrence?: { readonly id: string; readonly status: 'done' } | null;
 }
 
 export interface ListActivitiesFilters extends PagedFilter {

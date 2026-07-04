@@ -7,6 +7,7 @@ import { ApiError } from '../../core/errors/api-error';
 import { BedsApiService } from '../beds/beds-api.service';
 import { PerennialsApiService } from '../perennials/perennials-api.service';
 import { PlacesApiService } from '../places/places-api.service';
+import { SchedulesApiService } from '../schedules/schedules-api.service';
 import { PersistentBedPlantsApiService } from '../plantings/persistent-bed-plants-api.service';
 import { YearlyBedPlantingsApiService } from '../plantings/yearly-bed-plantings-api.service';
 import { ProductRulesApiService, ProductsApiService } from '../products/products-api.service';
@@ -125,9 +126,15 @@ describe('Phase 14 activity pages', () => {
         provideRouter([]),
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { paramMap: convertToParamMap({ activityId: 'activity-1' }) } },
+          useValue: {
+            snapshot: {
+              paramMap: convertToParamMap({ activityId: 'activity-1' }),
+              queryParamMap: convertToParamMap({}),
+            },
+          },
         },
         { provide: ActivitiesApiService, useValue: activitiesApi },
+        { provide: SchedulesApiService, useValue: { getOccurrence: vi.fn() } },
         { provide: PlacesApiService, useValue: placesApi },
         { provide: ProductsApiService, useValue: productsApi },
         { provide: ProductRulesApiService, useValue: rulesApi },

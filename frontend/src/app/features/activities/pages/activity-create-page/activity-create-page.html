@@ -86,6 +86,8 @@
         <mat-card-content>
           <app-bulk-target-selector
             [placeId]="form.controls.placeId.value"
+            [initialScope]="initialScope()"
+            [initialSelectedIds]="initialSelectedIds()"
             (intentChange)="updateTargetIntent($event)"
           />
           @if (!targetIntentIsValid()) {
