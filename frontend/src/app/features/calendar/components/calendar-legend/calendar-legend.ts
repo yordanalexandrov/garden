@@ -15,5 +15,6 @@ export class CalendarLegend {
     { label: 'Weather markers', className: 'calendar-legend__marker--weather' },
     { label: 'Problem', className: 'calendar-legend__marker--problem' },
     { label: 'Resolved problem', className: 'calendar-legend__marker--problem-resolved' },
+    { label: 'Поливане (график)', className: 'calendar-legend__marker--schedule' },
   ] as const;
 }

@@ -162,6 +162,25 @@
   color: var(--mat-sys-on-tertiary-container);
 }
 
+.calendar-item--schedule {
+  background: color-mix(in srgb, #2196f3 18%, transparent);
+  border-left: 3px solid #2196f3;
+}
+
+.calendar-item--schedule-snoozed {
+  font-style: italic;
+  opacity: 0.85;
+}
+
+.calendar-item--schedule-missed {
+  opacity: 0.6;
+}
+
+.calendar-item--schedule-done {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+
 .calendar-page__agenda {
   display: none;
 }
