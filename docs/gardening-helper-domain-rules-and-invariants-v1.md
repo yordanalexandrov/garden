@@ -770,6 +770,12 @@ If sending a push notification fails:
 - record failed status
 - do not change the task itself to failed
 
+## 19.6 Schedule occurrence notifications (v1.1)
+Push jobs may also send notifications for due `schedule_occurrences` (see section 31).
+- Sending a schedule occurrence notification must not change the occurrence status and must not create an activity.
+- Delivery is tracked per occurrence via `notified_at` so each due wave notifies once; a snooze re-notifies at the new due instant.
+- Only occurrences of active (non-paused, non-archived) schedules are notified.
+
 ---
 
 # 20. File/storage invariants
@@ -1006,6 +1012,8 @@ The system may automatically:
 - create reminders when user confirms task
 - decrement stock after user saves product usage activity
 - show rain confirmation prompt after weather/rain check
+- materialize schedule occurrences from an active schedule (v1.1; occurrences are prompts, not activities — see section 31)
+- send push notifications for due schedule occurrences (v1.1)
 
 ## 26.2 Automation requiring explicit confirmation
 The system must require user confirmation before:
@@ -1019,6 +1027,8 @@ The system must not automatically:
 - save AI product/rule data as truth
 - mark treatment failed because rain was forecast
 - create planned tasks from rules without confirmation
+- create an activity from a schedule occurrence without explicit user acceptance (v1.1)
+- change a schedule occurrence status as a side effect of notification (v1.1)
 - delete historical activities
 - mutate inventory without movement
 - remove persistent plants at year boundary
@@ -1137,3 +1147,33 @@ The Gardening Helper v1 implementation is correct only if:
 - backend services own domain workflows
 
 This document should be treated as the domain law for all Gardening Helper v1 implementation work.
+
+---
+
+# 31. Recurring schedule and occurrence invariants (v1.1 amendment)
+
+Recurring schedules are a v1.1 extension that supersedes the earlier "no recurring watering automation in v1" scope note. They let a user configure repeating care (v1.1: `activity_type = watering`) for a place/bed/perennial target scope, with Google-Calendar-style recurrence.
+
+## 31.1 Schedules are neutral, watering-only in v1.1
+Tables (`schedules`, `schedule_targets`, `schedule_occurrences`) are activity-type neutral. `activity_type` is constrained to `watering` for v1.1 (service + DB check), so generalization is a constraint change, not a rename.
+
+## 31.2 Schedules generate occurrences, not tasks and not activities
+An active schedule materializes `schedule_occurrences` (prompts) over a rolling horizon. Occurrences are neither tasks nor activities and never create `task_reminders`.
+
+## 31.3 Occurrences are not business truth until accepted
+An occurrence becomes real work only when the user accepts it, which creates an activity through the existing transactional `POST /activities` flow. There is no auto-created activity. This mirrors the AI "suggest → accept → validate" boundary.
+
+## 31.4 Accepting closes the occurrence atomically
+When an activity is created from an occurrence (`sourceOccurrenceId`), the occurrence is closed (`done` + `activity_id`) inside the same transaction via a conditional claim. A failed claim (already acted, or a concurrent accept) rolls back the whole activity. The activity place and type must match the schedule.
+
+## 31.5 Occurrence lifecycle is user-controlled
+An occurrence is `pending`, then optionally `snoozed` (half day → same day 13:00; one day → next day at the schedule time, with next-day dedup), `discarded`, `done` (accepted), or lazily `missed` once its day has passed. All transitions use conditional claims and are account-scoped.
+
+## 31.6 Timezone
+Occurrence due instants, snooze targets and the missed-day boundary are computed in the place timezone (UTC fallback), consistent with reminder scheduling.
+
+## 31.7 Materialization is idempotent and bounded
+Occurrences are materialized to a rolling horizon with `INSERT ... ON CONFLICT (schedule_id, scheduled_date) DO NOTHING`; `max_occurrences` and `ends_on` bound generation. Editing a schedule regenerates only future `pending` occurrences and never rewrites user decisions. Pausing/archiving a schedule stops generation and removes or discards future open occurrences; `done` history is retained.
+
+## 31.8 Read model
+Schedule occurrences appear in the calendar read model (`GET /calendar` → `scheduleOccurrences`), excluding archived schedules, and are visually distinguishable from tasks and activities. The calendar remains a read model (section 28.9) — occurrence state changes go through the occurrence endpoints, not calendar reads.

@@ -1222,9 +1222,12 @@ Request:
       "notes": ""
     }
   ],
-  "allowInventoryShortage": false
+  "allowInventoryShortage": false,
+  "sourceOccurrenceId": "uuid-or-null (optional, v1.1)"
 }
 ```
+
+`sourceOccurrenceId` (v1.1, optional): when present, the created activity closes that schedule occurrence (see section 20B).
 
 Response:
 
@@ -1257,10 +1260,13 @@ Response:
         "status": "suggested"
       }
     ],
-    "warnings": []
+    "warnings": [],
+    "closedOccurrence": null
   }
 }
 ```
+
+`closedOccurrence` (v1.1): `{ "id": "uuid", "status": "done" }` when `sourceOccurrenceId` was accepted, otherwise `null`.
 
 Validation:
 - place required for all whole/all/selected place-scoped flows
@@ -1270,6 +1276,7 @@ Validation:
 - productUsageRuleId must belong to product if supplied
 - quantityUsed > 0
 - unit allowed
+- if `sourceOccurrenceId` is present (v1.1): the occurrence must exist for the account and be `pending`/`snoozed`/`missed`; its schedule place and activity type must match the activity, else `BUSINESS_RULE_VIOLATION`; a lost conditional claim (already acted / concurrent accept) is `CONFLICT` and rolls back the activity
 
 Transactional:
 - yes
@@ -1767,10 +1774,98 @@ Response:
         "eventType": "rain_check",
         "userConfirmationStatus": "pending"
       }
+    ],
+    "scheduleOccurrences": [
+      {
+        "id": "uuid",
+        "type": "scheduleOccurrence",
+        "scheduleId": "uuid",
+        "activityType": "watering",
+        "scheduledDate": "2026-05-23",
+        "scheduledTime": "07:30",
+        "status": "pending",
+        "amountMinutes": 20,
+        "placeId": "uuid",
+        "targetScopeType": "all_beds_in_place",
+        "targetSummary": "2 targets"
+      }
     ]
   }
 }
 ```
+
+`scheduleOccurrences` (v1.1) is additive; it omits occurrences of archived schedules and surfaces a one-day-snoozed occurrence on the next day. Feed also includes `problemDates`/`problems` (omitted above for brevity).
+
+---
+
+# 20A. Schedules API (v1.1)
+
+Recurring schedules (v1.1: watering). A schedule generates occurrences; it never creates activities. All endpoints are account-scoped and behind `AuthPort`.
+
+## 20A.1 POST /schedules
+
+Create a schedule (resolves targets, materializes occurrences to the horizon) — transactional.
+
+Request:
+
+```json
+{
+  "placeId": "uuid",
+  "activityType": "watering",
+  "name": "Tomatoes (optional)",
+  "amountMinutes": 20,
+  "notes": null,
+  "targetScopeType": "all_beds_in_place",
+  "targetSelection": { "bedIds": ["uuid"] },
+  "frequency": "weekly",
+  "interval": 1,
+  "weekdays": [1, 3, 5],
+  "timeOfDay": "09:00",
+  "startsOn": "2026-07-01",
+  "endsOn": null,
+  "maxOccurrences": null
+}
+```
+
+Validation: `activityType` = `watering` (v1.1); `frequency` ∈ `every_n_days | weekly`; `interval` ≥ 1; `weekdays` required for `weekly` only (0–6); `timeOfDay` = HH:MM; `endsOn` ≥ `startsOn`; `targetSelection` must match `targetScopeType`.
+
+Response: `data` is the schedule detail (fields above plus `id`, `status`, `archivedAt`, `createdAt`, `updatedAt`, `targets[]`, `upcomingOccurrences[]`).
+
+## 20A.2 GET /schedules
+
+List schedules (filters: `placeId`, `status`; paginated). Excludes archived.
+
+## 20A.3 GET /schedules/:scheduleId
+
+Schedule detail with `targets[]` and `upcomingOccurrences[]`.
+
+## 20A.4 PATCH /schedules/:scheduleId
+
+Edit a schedule. Regenerates only future `pending` occurrences; past/accepted are untouched.
+
+## 20A.5 POST /schedules/:scheduleId/pause · /resume · /archive
+
+Lifecycle. Pause stops top-up and removes future `pending`; resume re-materializes from today; archive discards future open occurrences and retains `done` history.
+
+---
+
+# 20B. Schedule occurrences API (v1.1)
+
+Occurrences are prompts, not activities. Actions use conditional status claims: a lost claim returns `CONFLICT` (409).
+
+## 20B.1 GET /schedule-occurrences/:occurrenceId
+
+Occurrence detail with schedule context for pre-filling an activity: `placeId`, `activityType`, `amountMinutes`, `notes`, `targetScopeType`, `targets[]`, plus `status`, `scheduledDate`, `scheduledTime`, `snoozedUntil`, `snoozeType`, `activityId`.
+
+## 20B.2 POST /schedule-occurrences/:occurrenceId/snooze
+
+Body: `{ "type": "half_day" | "one_day" }`. Half day → 13:00 same day; one day → next day at the schedule time (place tz). If the next day already has an open occurrence for the schedule, today's is `discarded` (dedup). Allowed from `pending`/`snoozed`/`missed`.
+
+## 20B.3 POST /schedule-occurrences/:occurrenceId/discard
+
+Sets the occurrence to `discarded`. Allowed from `pending`/`snoozed`/`missed`.
+
+Accepting an occurrence is not a dedicated endpoint: the client creates an activity via `POST /activities` with `sourceOccurrenceId` (section 17.2), which closes the occurrence.
 
 ---
 
@@ -2138,7 +2233,9 @@ Purpose:
 
 | Endpoint | Transactional | Reason |
 |---|---:|---|
-| POST /activities | yes | Creates activity + targets + product usage + inventory + quarantine + tasks |
+| POST /activities | yes | Creates activity + targets + product usage + inventory + quarantine + tasks; closes source occurrence if `sourceOccurrenceId` (v1.1) |
+| POST /schedules | yes | Creates schedule + resolved targets + materialized occurrences (v1.1) |
+| POST /schedule-occurrences/:id/snooze · /discard | yes | Conditional occurrence status claim (v1.1) |
 | POST /tasks/:id/confirm | yes | Updates task + creates reminders |
 | POST /products/:id/inventory-lots | yes | Creates lot + purchase movement |
 | POST /inventory/adjustments | yes | Creates movement + updates lot |
