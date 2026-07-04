@@ -1,7 +1,8 @@
-import type { SendReminderInput } from "./push.types.js";
+import type { SendNotificationInput, SendReminderInput } from "./push.types.js";
 
 export interface PushPort {
   sendReminder(input: SendReminderInput): Promise<void>;
+  sendNotification(input: SendNotificationInput): Promise<void>;
 }
 
 export type PushProviderErrorOptions = {

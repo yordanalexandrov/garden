@@ -503,6 +503,7 @@ export interface ScheduleOccurrencesTable {
   snoozed_until: NullableTimestamp;
   snooze_type: NullableColumn<string>;
   activity_id: NullableColumn<Uuid>;
+  notified_at: NullableTimestamp;
   created_at: GeneratedTimestamp;
   updated_at: GeneratedTimestamp;
 }

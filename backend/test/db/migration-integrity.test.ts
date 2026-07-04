@@ -82,7 +82,7 @@ describeDatabase("phase 2 database migration integrity", () => {
     const migrationRecords = await pool.query<{ count: string }>(`select count(*) from ${MIGRATIONS_TABLE_NAME}`);
 
     expect(applied).toEqual([]);
-    expect(firstRow(migrationRecords).count).toBe("10");
+    expect(firstRow(migrationRecords).count).toBe("11");
   });
 
   it("serializes concurrent baseline migration runs with an advisory lock", async () => {
@@ -91,8 +91,8 @@ describeDatabase("phase 2 database migration integrity", () => {
     const [first, second] = await Promise.all([applyBaselineMigrations(pool), applyBaselineMigrations(pool)]);
     const migrationRecords = await pool.query<{ count: string }>(`select count(*) from ${MIGRATIONS_TABLE_NAME}`);
 
-    expect([first.length, second.length].sort()).toEqual([0, 10]);
-    expect(firstRow(migrationRecords).count).toBe("10");
+    expect([first.length, second.length].sort()).toEqual([0, 11]);
+    expect(firstRow(migrationRecords).count).toBe("11");
   });
 
   it("applies seed data deterministically for local/dev/test use", async () => {

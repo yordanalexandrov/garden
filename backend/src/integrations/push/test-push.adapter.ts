@@ -1,5 +1,5 @@
 import { PushProviderError, type PushPort } from "./push.port.js";
-import type { SendReminderInput } from "./push.types.js";
+import type { SendNotificationInput, SendReminderInput } from "./push.types.js";
 
 export type TestPushAdapterOptions = {
   failSends?: boolean;
@@ -13,18 +13,27 @@ export type TestPushAdapterOptions = {
  */
 export class TestPushAdapter implements PushPort {
   readonly sentReminders: SendReminderInput[] = [];
+  readonly sentNotifications: SendNotificationInput[] = [];
 
   constructor(private readonly options: TestPushAdapterOptions = {}) {}
 
   async sendReminder(input: SendReminderInput): Promise<void> {
     await Promise.resolve();
+    this.assertSendAllowed();
+    this.sentReminders.push(input);
+  }
 
+  async sendNotification(input: SendNotificationInput): Promise<void> {
+    await Promise.resolve();
+    this.assertSendAllowed();
+    this.sentNotifications.push(input);
+  }
+
+  private assertSendAllowed(): void {
     if (this.options.failSends === true) {
       throw new PushProviderError("Test push send failed", {
         subscriptionExpired: this.options.expireSubscriptions ?? false
       });
     }
-
-    this.sentReminders.push(input);
   }
 }

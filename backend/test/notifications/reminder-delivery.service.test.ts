@@ -70,12 +70,21 @@ class RecordingPushPort implements PushPort {
     await Promise.resolve();
     this.sends.push(input);
   }
+
+  async sendNotification(): Promise<void> {
+    await Promise.resolve();
+  }
 }
 
 class FailingPushPort implements PushPort {
   constructor(private readonly options: { subscriptionExpired?: boolean } = {}) {}
 
   async sendReminder(): Promise<void> {
+    await Promise.resolve();
+    throw new PushProviderError("boom", this.options);
+  }
+
+  async sendNotification(): Promise<void> {
     await Promise.resolve();
     throw new PushProviderError("boom", this.options);
   }
@@ -189,6 +198,10 @@ describe("ReminderDeliveryService", () => {
           throw new PushProviderError("boom");
         }
         this.sends.push(input);
+      }
+
+      async sendNotification(): Promise<void> {
+        await Promise.resolve();
       }
     }
 

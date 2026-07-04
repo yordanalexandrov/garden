@@ -24,7 +24,8 @@ describe("baseline migration registration", () => {
       "007",
       "008",
       "009",
-      "010"
+      "010",
+      "011"
     ]);
     expect(BASELINE_MIGRATIONS.map((migration) => migration.filePath)).toEqual([
       expect.stringContaining("001_initial_schema_gardening_helper.sql"),
@@ -36,7 +37,8 @@ describe("baseline migration registration", () => {
       expect.stringContaining("007_ai_product_rule_generation.sql"),
       expect.stringContaining("008_problem_observations_and_resolve.sql"),
       expect.stringContaining("009_problems_archive.sql"),
-      expect.stringContaining("010_schedules.sql")
+      expect.stringContaining("010_schedules.sql"),
+      expect.stringContaining("011_schedule_occurrence_notified_at.sql")
     ]);
   });
 
