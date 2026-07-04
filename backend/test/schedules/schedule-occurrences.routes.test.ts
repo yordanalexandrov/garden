@@ -125,6 +125,46 @@ describeDatabase("Schedule occurrence actions", () => {
     expect(json<OccurrenceDetail>(snoozed).data.snoozedUntil).toEqual(expect.any(String));
   });
 
+  it("surfaces a one-day-snoozed occurrence on the next day in the calendar (no dedup)", async () => {
+    // interval 7 => the day after an occurrence has no occurrence, so one_day moves (not dedup)
+    const created = json<ScheduleDetail>(
+      await app!.inject({
+        method: "POST",
+        url: "/api/v1/schedules",
+        headers: accountAAuthHeaders(),
+        payload: { ...dailyPayload(), frequency: "every_n_days", interval: 7 }
+      })
+    );
+    const occurrence = created.data.upcomingOccurrences[0]!;
+    const nextDay = new Date(`${occurrence.scheduledDate}T00:00:00.000Z`);
+    nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+    const nextDayIso = nextDay.toISOString().slice(0, 10);
+
+    const snoozed = await app!.inject({
+      method: "POST",
+      url: `/api/v1/schedule-occurrences/${occurrence.id}/snooze`,
+      headers: accountAAuthHeaders(),
+      payload: { type: "one_day" }
+    });
+    expect(json<OccurrenceDetail>(snoozed).data.status).toBe("snoozed");
+
+    const from = occurrence.scheduledDate;
+    const to = new Date(Date.now() + 40 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const calendar = await app!.inject({
+      method: "GET",
+      url: `/api/v1/calendar?from=${from}&to=${to}`,
+      headers: accountAAuthHeaders()
+    });
+    const occurrences = json<{
+      data: { scheduleOccurrences: Array<{ id: string; scheduledDate: string; status: string }> };
+    }>(calendar).data.scheduleOccurrences;
+    const shown = occurrences.find((o) => o.id === occurrence.id);
+
+    expect(shown).toBeDefined();
+    expect(shown!.status).toBe("snoozed");
+    expect(shown!.scheduledDate).toBe(nextDayIso);
+  });
+
   it("discards today's occurrence on one-day snooze when the next day already has one (dedup)", async () => {
     const occurrenceId = await firstOccurrenceId();
 
@@ -158,6 +198,83 @@ describeDatabase("Schedule occurrence actions", () => {
     expect(json<OccurrenceDetail>(discarded).data.status).toBe("discarded");
     expect(again.statusCode).toBe(409);
     expect(again.json()).toMatchObject({ error: { code: "CONFLICT" } });
+  });
+
+  it("closes the occurrence when an activity is created from it", async () => {
+    const occurrenceId = await firstOccurrenceId();
+
+    const activity = await app!.inject({
+      method: "POST",
+      url: "/api/v1/activities",
+      headers: accountAAuthHeaders(),
+      payload: {
+        placeId: Ids.placeA,
+        type: "watering",
+        performedAt: new Date().toISOString(),
+        targetScopeType: "all_beds_in_place",
+        allowInventoryShortage: false,
+        sourceOccurrenceId: occurrenceId
+      }
+    });
+
+    expect(activity.statusCode).toBe(200);
+    expect(json<{ data: { closedOccurrence: { id: string; status: string } | null } }>(activity).data.closedOccurrence).toEqual({
+      id: occurrenceId,
+      status: "done"
+    });
+
+    const detail = await app!.inject({
+      method: "GET",
+      url: `/api/v1/schedule-occurrences/${occurrenceId}`,
+      headers: accountAAuthHeaders()
+    });
+    const occurrence = json<OccurrenceDetail & { data: { activityId: string | null } }>(detail).data;
+    expect(occurrence.status).toBe("done");
+
+    const state = await pool.query<{ activities: string }>(`select count(*) as activities from activities`);
+    expect(state.rows[0]).toEqual({ activities: "1" });
+  });
+
+  it("rejects a second activity claiming the same occurrence with 409", async () => {
+    const occurrenceId = await firstOccurrenceId();
+    const payload = {
+      placeId: Ids.placeA,
+      type: "watering",
+      performedAt: new Date().toISOString(),
+      targetScopeType: "all_beds_in_place",
+      allowInventoryShortage: false,
+      sourceOccurrenceId: occurrenceId
+    };
+
+    const first = await app!.inject({ method: "POST", url: "/api/v1/activities", headers: accountAAuthHeaders(), payload });
+    const second = await app!.inject({ method: "POST", url: "/api/v1/activities", headers: accountAAuthHeaders(), payload });
+
+    expect(first.statusCode).toBe(200);
+    expect(second.statusCode).toBe(409);
+    const activities = await pool.query<{ count: string }>(`select count(*) as count from activities`);
+    expect(activities.rows[0]).toEqual({ count: "1" });
+  });
+
+  it("rejects closing an occurrence when the activity type does not match the schedule", async () => {
+    const occurrenceId = await firstOccurrenceId();
+
+    const activity = await app!.inject({
+      method: "POST",
+      url: "/api/v1/activities",
+      headers: accountAAuthHeaders(),
+      payload: {
+        placeId: Ids.placeA,
+        type: "pruning",
+        performedAt: new Date().toISOString(),
+        targetScopeType: "all_beds_in_place",
+        allowInventoryShortage: false,
+        sourceOccurrenceId: occurrenceId
+      }
+    });
+
+    expect(activity.statusCode).toBe(422);
+    const activities = await pool.query<{ count: string }>(`select count(*) as count from activities`);
+    expect(activities.rows[0]).toEqual({ count: "0" });
   });
 
   it("scopes occurrence access by account", async () => {

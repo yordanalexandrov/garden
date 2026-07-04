@@ -8,6 +8,7 @@ import { AuditService } from "../audit/audit.service.js";
 import { hasAuthDecorator, requireActor } from "../auth/request-actor.js";
 import { KyselyInventoryRepository } from "../inventory/inventory.repository.js";
 import { KyselyProductsRepository } from "../products/products.repository.js";
+import { KyselySchedulesRepository } from "../schedules/schedules.repository.js";
 import { KyselyTargetResolverRepository } from "../targets/target-resolver.repository.js";
 import { BackendTargetResolver } from "../targets/target-resolver.service.js";
 import { toActivityDetailDto, toActivityListItemDto, toCorrectActivityResultDto, toCreateActivityResultDto } from "./activities.dto.js";
@@ -98,7 +99,8 @@ function createActivitiesService(db: DbClient | undefined): ActivitiesService | 
     new KyselyInventoryRepository(db),
     new BackendTargetResolver(new KyselyTargetResolverRepository(db)),
     db,
-    new AuditService(new KyselyAuditLogsRepository(db))
+    new AuditService(new KyselyAuditLogsRepository(db)),
+    new KyselySchedulesRepository(db)
   );
 }
 
@@ -167,6 +169,10 @@ function toCreateActivityRequest(body: CreateActivityBody): CreateActivityReques
 
   if (body.notes !== undefined) {
     request.notes = body.notes;
+  }
+
+  if (body.sourceOccurrenceId !== undefined) {
+    request.sourceOccurrenceId = body.sourceOccurrenceId;
   }
 
   if (body.productUsages !== undefined) {

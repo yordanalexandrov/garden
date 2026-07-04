@@ -64,7 +64,8 @@ export function toCreateActivityResultDto(result: CreateActivityResult): CreateA
     inventoryEffects: result.inventoryEffects.map(toInventoryMovementEffectDto),
     quarantinePeriods: result.quarantinePeriods.map(toQuarantinePeriodDto),
     suggestedTasks: result.suggestedTasks.map(toSuggestedTaskDto),
-    warnings: result.warnings
+    warnings: result.warnings,
+    closedOccurrence: result.closedOccurrence
   };
 }
 
@@ -175,6 +176,7 @@ type CreateActivityResultDto = {
   quarantinePeriods: QuarantinePeriodDto[];
   suggestedTasks: SuggestedTaskDto[];
   warnings: string[];
+  closedOccurrence: { id: string; status: "done" } | null;
 };
 
 type CorrectActivityResultDto = {

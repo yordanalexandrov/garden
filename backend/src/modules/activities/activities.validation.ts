@@ -57,7 +57,8 @@ export const createActivityBodySchema = z
         })
       )
       .optional(),
-    allowInventoryShortage: z.boolean().default(false)
+    allowInventoryShortage: z.boolean().default(false),
+    sourceOccurrenceId: uuidSchema.nullable().optional()
   })
   .superRefine((body, ctx) => {
     const selection = body.targetSelection ?? {};
