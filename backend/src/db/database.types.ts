@@ -462,6 +462,51 @@ export interface CalendarItemsView {
   status: ReadonlyColumn<string | null>;
 }
 
+export interface SchedulesTable {
+  id: GeneratedUuid;
+  account_id: Uuid;
+  place_id: Uuid;
+  activity_type: string;
+  name: NullableColumn<string>;
+  amount_minutes: NullableColumn<number>;
+  notes: NullableColumn<string>;
+  target_scope_type: string;
+  frequency: string;
+  interval: Generated<number>;
+  weekdays: NullableColumn<number[]>;
+  time_of_day: string;
+  starts_on: DateColumn;
+  ends_on: NullableDateColumn;
+  max_occurrences: NullableColumn<number>;
+  generated_until: NullableDateColumn;
+  status: Generated<string>;
+  archived_at: NullableTimestamp;
+  created_at: GeneratedTimestamp;
+  updated_at: GeneratedTimestamp;
+}
+
+export interface ScheduleTargetsTable {
+  id: GeneratedUuid;
+  schedule_id: Uuid;
+  target_type: string;
+  target_id: Uuid;
+  created_at: GeneratedTimestamp;
+}
+
+export interface ScheduleOccurrencesTable {
+  id: GeneratedUuid;
+  schedule_id: Uuid;
+  account_id: Uuid;
+  scheduled_date: DateColumn;
+  scheduled_time: string;
+  status: Generated<string>;
+  snoozed_until: NullableTimestamp;
+  snooze_type: NullableColumn<string>;
+  activity_id: NullableColumn<Uuid>;
+  created_at: GeneratedTimestamp;
+  updated_at: GeneratedTimestamp;
+}
+
 export interface Database {
   accounts: AccountsTable;
   places: PlacesTable;
@@ -489,6 +534,9 @@ export interface Database {
   ai_suggestions: AiSuggestionsTable;
   push_subscriptions: PushSubscriptionsTable;
   audit_logs: AuditLogsTable;
+  schedules: SchedulesTable;
+  schedule_targets: ScheduleTargetsTable;
+  schedule_occurrences: ScheduleOccurrencesTable;
   inventory_product_balances: InventoryProductBalancesView;
   bed_current_contents: BedCurrentContentsView;
   active_quarantine_periods: ActiveQuarantinePeriodsView;
