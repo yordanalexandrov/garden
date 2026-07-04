@@ -62,6 +62,20 @@ export type CalendarProblemItem = {
   isResolutionEntry: boolean;
 };
 
+export type CalendarScheduleOccurrenceItem = {
+  id: UUID;
+  type: "scheduleOccurrence";
+  scheduleId: UUID;
+  activityType: string;
+  scheduledDate: string;
+  scheduledTime: string;
+  status: string;
+  amountMinutes: number | null;
+  placeId: UUID;
+  targetScopeType: string;
+  targetSummary: string;
+};
+
 export type CalendarFeed = {
   activities: CalendarActivityItem[];
   tasks: CalendarTaskItem[];
@@ -69,6 +83,7 @@ export type CalendarFeed = {
   weatherEvents: CalendarWeatherEventItem[];
   problemDates: string[];
   problems: CalendarProblemItem[];
+  scheduleOccurrences: CalendarScheduleOccurrenceItem[];
 };
 
 export interface CalendarRepository {
@@ -79,4 +94,5 @@ export interface CalendarRepository {
   listWeatherEvents(accountId: UUID, query: CalendarQuery, db?: DbHandle): Promise<CalendarWeatherEventItem[]>;
   listProblemDates(accountId: UUID, query: CalendarQuery, db?: DbHandle): Promise<string[]>;
   listProblems(accountId: UUID, query: CalendarQuery, db?: DbHandle): Promise<CalendarProblemItem[]>;
+  listScheduleOccurrences(accountId: UUID, query: CalendarQuery, db?: DbHandle): Promise<CalendarScheduleOccurrenceItem[]>;
 }

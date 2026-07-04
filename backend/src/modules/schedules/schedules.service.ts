@@ -5,16 +5,24 @@ import type { AuditService } from "../audit/audit.service.js";
 import type { AuthenticatedActor, UUID } from "../auth/auth.types.js";
 import type { ResolvedTarget, TargetResolver } from "../targets/target-resolver.types.js";
 import { generateOccurrenceDates } from "./occurrence-generator.js";
+import { addDaysIso, computeSnoozedUntil, localDateInTimezone, maxIso } from "./schedule-time.js";
 import type {
   CreateScheduleRequest,
   ListSchedulesFilters,
+  OccurrenceStatus,
   PaginatedSchedules,
   Schedule,
   ScheduleDetail,
+  ScheduleOccurrence,
+  ScheduleOccurrenceDetail,
   SchedulesRepository,
+  SnoozeType,
   UpdateScheduleInput,
   UpdateScheduleRequest
 } from "./schedule.types.js";
+
+const ACTIONABLE_OCCURRENCE_STATUSES: OccurrenceStatus[] = ["pending", "snoozed", "missed"];
+const OPEN_OCCURRENCE_STATUSES: OccurrenceStatus[] = ["pending", "snoozed"];
 
 const HORIZON_DAYS = 45;
 const UPCOMING_LIMIT = 50;
@@ -205,6 +213,59 @@ export class SchedulesService {
     });
   }
 
+  async getOccurrenceDetail(actor: AuthenticatedActor, occurrenceId: UUID): Promise<ScheduleOccurrenceDetail> {
+    return this.dbClient.transaction(async (trx) => {
+      const occurrence = await this.requireOccurrence(actor.accountId, occurrenceId, trx);
+      const schedule = await this.requireSchedule(actor.accountId, occurrence.scheduleId, trx);
+      const settled = await this.applyLazyMissed(actor.accountId, occurrence, schedule, trx);
+      return this.buildOccurrenceDetail(settled, schedule, trx);
+    });
+  }
+
+  async snoozeOccurrence(actor: AuthenticatedActor, occurrenceId: UUID, type: SnoozeType): Promise<ScheduleOccurrenceDetail> {
+    return this.dbClient.transaction(async (trx) => {
+      const occurrence = await this.requireOccurrence(actor.accountId, occurrenceId, trx);
+      const schedule = await this.requireSchedule(actor.accountId, occurrence.scheduleId, trx);
+
+      // One-day snooze that would collide with an existing next-day occurrence is
+      // discarded instead of moved (dedup), so the schedule is not double-surfaced.
+      if (type === "one_day") {
+        const nextDay = addDaysIso(occurrence.scheduledDate, 1);
+        const collides = await this.repository.occurrenceExistsForDate(schedule.id, nextDay, OPEN_OCCURRENCE_STATUSES, trx);
+        if (collides) {
+          const discarded = await this.claimOccurrence(actor.accountId, occurrenceId, { status: "discarded" }, trx);
+          return this.buildOccurrenceDetail(discarded, schedule, trx);
+        }
+      }
+
+      const timezone = await this.repository.getPlaceTimezone(actor.accountId, schedule.placeId, trx);
+      const snoozedUntil = computeSnoozedUntil({
+        type,
+        scheduledDate: occurrence.scheduledDate,
+        timeOfDay: schedule.timeOfDay,
+        timezone
+      });
+
+      const updated = await this.claimOccurrence(
+        actor.accountId,
+        occurrenceId,
+        { status: "snoozed", snoozedUntil, snoozeType: type },
+        trx
+      );
+
+      return this.buildOccurrenceDetail(updated, schedule, trx);
+    });
+  }
+
+  async discardOccurrence(actor: AuthenticatedActor, occurrenceId: UUID): Promise<ScheduleOccurrenceDetail> {
+    return this.dbClient.transaction(async (trx) => {
+      const occurrence = await this.requireOccurrence(actor.accountId, occurrenceId, trx);
+      const schedule = await this.requireSchedule(actor.accountId, occurrence.scheduleId, trx);
+      const discarded = await this.claimOccurrence(actor.accountId, occurrenceId, { status: "discarded" }, trx);
+      return this.buildOccurrenceDetail(discarded, schedule, trx);
+    });
+  }
+
   private async materializeOccurrences(schedule: Schedule, db: DbHandle): Promise<void> {
     const today = await this.today(schedule, db);
     const fromDate = maxIso(schedule.startsOn, today);
@@ -273,6 +334,83 @@ export class SchedulesService {
     return localDateInTimezone(new Date(), timezone);
   }
 
+  private async requireOccurrence(accountId: UUID, occurrenceId: UUID, db: DbHandle): Promise<ScheduleOccurrence> {
+    const occurrence = await this.repository.findOccurrenceById(accountId, occurrenceId, db);
+
+    if (occurrence === null) {
+      throw new AppError("NOT_FOUND", "Schedule occurrence not found");
+    }
+
+    return occurrence;
+  }
+
+  private async claimOccurrence(
+    accountId: UUID,
+    occurrenceId: UUID,
+    patch: { status: OccurrenceStatus; snoozedUntil?: Date | null; snoozeType?: SnoozeType | null },
+    db: DbHandle
+  ): Promise<ScheduleOccurrence> {
+    const updated = await this.repository.updateOccurrenceStatus(
+      accountId,
+      occurrenceId,
+      ACTIONABLE_OCCURRENCE_STATUSES,
+      patch,
+      db
+    );
+
+    if (updated === null) {
+      throw new AppError("CONFLICT", "Schedule occurrence is no longer actionable");
+    }
+
+    return updated;
+  }
+
+  private async applyLazyMissed(
+    accountId: UUID,
+    occurrence: ScheduleOccurrence,
+    schedule: Schedule,
+    db: DbHandle
+  ): Promise<ScheduleOccurrence> {
+    if (occurrence.status !== "pending" && occurrence.status !== "snoozed") {
+      return occurrence;
+    }
+
+    const timezone = await this.repository.getPlaceTimezone(accountId, schedule.placeId, db);
+    const today = localDateInTimezone(new Date(), timezone ?? "UTC");
+
+    if (occurrence.scheduledDate >= today) {
+      return occurrence;
+    }
+
+    const missed = await this.repository.updateOccurrenceStatus(
+      accountId,
+      occurrence.id,
+      OPEN_OCCURRENCE_STATUSES,
+      { status: "missed" },
+      db
+    );
+
+    return missed ?? occurrence;
+  }
+
+  private async buildOccurrenceDetail(
+    occurrence: ScheduleOccurrence,
+    schedule: Schedule,
+    db: DbHandle
+  ): Promise<ScheduleOccurrenceDetail> {
+    const targets = await this.repository.listTargetSummaries(schedule.id, db);
+
+    return {
+      ...occurrence,
+      placeId: schedule.placeId,
+      activityType: schedule.activityType,
+      amountMinutes: schedule.amountMinutes,
+      notes: schedule.notes,
+      targetScopeType: schedule.targetScopeType,
+      targets
+    };
+  }
+
   private async requireSchedule(accountId: UUID, scheduleId: UUID, db: DbHandle): Promise<Schedule> {
     const schedule = await this.repository.findById(accountId, scheduleId, db);
 
@@ -292,28 +430,6 @@ export class SchedulesService {
 
     return detail;
   }
-}
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-function localDateInTimezone(instant: Date, timezone: string): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
-  }).formatToParts(instant);
-  const values = new Map(parts.map((part) => [part.type, part.value]));
-  return `${values.get("year")}-${values.get("month")}-${values.get("day")}`;
-}
-
-function addDaysIso(date: string, days: number): string {
-  const value = new Date(`${date}T00:00:00.000Z`);
-  return new Date(value.getTime() + days * DAY_MS).toISOString().slice(0, 10);
-}
-
-function maxIso(a: string, b: string): string {
-  return a >= b ? a : b;
 }
 
 export const SCHEDULE_HORIZON_DAYS = HORIZON_DAYS;

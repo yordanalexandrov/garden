@@ -12,12 +12,14 @@ import type {
   Frequency,
   ListSchedulesFilters,
   OccurrenceStatus,
+  OccurrenceStatusPatch,
   PaginatedSchedules,
   Schedule,
   ScheduleActivityType,
   ScheduleDetail,
   ScheduleListItem,
   ScheduleOccurrence,
+  ScheduleOccurrenceCalendarItem,
   ScheduleStatus,
   SchedulesRepository,
   SnoozeType,
@@ -313,6 +315,116 @@ export class KyselySchedulesRepository implements SchedulesRepository {
       .executeTakeFirst();
 
     return row?.timezone ?? null;
+  }
+
+  async findOccurrenceById(
+    accountId: UUID,
+    occurrenceId: UUID,
+    db: DbHandle = this.dbHandle
+  ): Promise<ScheduleOccurrence | null> {
+    const row = await db.db
+      .selectFrom("schedule_occurrences")
+      .select(OCCURRENCE_COLUMNS)
+      .where("account_id", "=", accountId)
+      .where("id", "=", occurrenceId)
+      .executeTakeFirst();
+
+    return row === undefined ? null : toOccurrence(row);
+  }
+
+  async updateOccurrenceStatus(
+    accountId: UUID,
+    occurrenceId: UUID,
+    allowedStatuses: OccurrenceStatus[],
+    patch: OccurrenceStatusPatch,
+    db: DbHandle = this.dbHandle
+  ): Promise<ScheduleOccurrence | null> {
+    const values = {
+      status: patch.status,
+      ...(patch.snoozedUntil === undefined ? {} : { snoozed_until: patch.snoozedUntil }),
+      ...(patch.snoozeType === undefined ? {} : { snooze_type: patch.snoozeType }),
+      ...(patch.activityId === undefined ? {} : { activity_id: patch.activityId })
+    };
+
+    const row = await db.db
+      .updateTable("schedule_occurrences")
+      .set(values)
+      .where("id", "=", occurrenceId)
+      .where("account_id", "=", accountId)
+      .where("status", "in", allowedStatuses)
+      .returning(OCCURRENCE_COLUMNS)
+      .executeTakeFirst();
+
+    return row === undefined ? null : toOccurrence(row);
+  }
+
+  async occurrenceExistsForDate(
+    scheduleId: UUID,
+    scheduledDate: string,
+    statuses: OccurrenceStatus[],
+    db: DbHandle = this.dbHandle
+  ): Promise<boolean> {
+    const row = await db.db
+      .selectFrom("schedule_occurrences")
+      .select("id")
+      .where("schedule_id", "=", scheduleId)
+      .where("scheduled_date", "=", scheduledDate)
+      .where("status", "in", statuses)
+      .executeTakeFirst();
+
+    return row !== undefined;
+  }
+
+  async listOccurrencesInRange(
+    accountId: UUID,
+    from: string,
+    to: string,
+    placeId: UUID | undefined,
+    db: DbHandle = this.dbHandle
+  ): Promise<ScheduleOccurrenceCalendarItem[]> {
+    let query = db.db
+      .selectFrom("schedule_occurrences as occ")
+      .innerJoin("schedules as s", "s.id", "occ.schedule_id")
+      .select([
+        "occ.id as id",
+        "occ.schedule_id as schedule_id",
+        "s.place_id as place_id",
+        "s.activity_type as activity_type",
+        "occ.scheduled_date as scheduled_date",
+        "occ.scheduled_time as scheduled_time",
+        "occ.status as status",
+        "s.amount_minutes as amount_minutes",
+        "s.target_scope_type as target_scope_type"
+      ])
+      .where("occ.account_id", "=", accountId)
+      .where("s.archived_at", "is", null)
+      .where("occ.scheduled_date", ">=", from)
+      .where("occ.scheduled_date", "<=", to)
+      .where("occ.status", "in", ["pending", "snoozed", "missed", "done"])
+      .orderBy("occ.scheduled_date", "asc");
+
+    if (placeId !== undefined) {
+      query = query.where("s.place_id", "=", placeId);
+    }
+
+    const rows = await query.execute();
+    const targetCounts = await this.targetCountsBySchedule(
+      [...new Set(rows.map((row) => row.schedule_id))],
+      db
+    );
+
+    return rows.map((row) => ({
+      id: row.id,
+      scheduleId: row.schedule_id,
+      placeId: row.place_id,
+      activityType: row.activity_type as ScheduleActivityType,
+      scheduledDate: row.scheduled_date,
+      scheduledTime: normalizeTime(row.scheduled_time),
+      status: row.status as OccurrenceStatus,
+      amountMinutes: row.amount_minutes,
+      targetScopeType: row.target_scope_type as TargetScopeType,
+      targetSummary: formatCountSummary(targetCounts.get(row.schedule_id) ?? 0, "target")
+    }));
   }
 
   async listTargetSummaries(scheduleId: UUID, db: DbHandle = this.dbHandle): Promise<TargetSummary[]> {
