@@ -77,12 +77,21 @@ describe('AppShell', () => {
   });
 
   it('has registered routes for primary navigation links', () => {
-    const registeredPaths = new Set(
-      routes
-        .map((route) => route.path)
-        .filter((path): path is string => typeof path === 'string' && path.length > 0)
-        .map((path) => `/${path}`),
-    );
+    const collectPaths = (routeList: typeof routes, prefix: string): string[] =>
+      routeList.flatMap((route) => {
+        if (typeof route.path !== 'string' || route.path.length === 0) {
+          return [];
+        }
+
+        const fullPath = `${prefix}/${route.path}`;
+        const childPaths = Array.isArray(route.children)
+          ? collectPaths(route.children as typeof routes, fullPath)
+          : [];
+
+        return [fullPath, ...childPaths];
+      });
+
+    const registeredPaths = new Set(collectPaths(routes, ''));
 
     for (const item of PRIMARY_NAVIGATION_ITEMS) {
       expect(registeredPaths.has(item.route)).toBe(true);

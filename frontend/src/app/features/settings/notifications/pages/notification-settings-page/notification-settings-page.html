@@ -1,0 +1,108 @@
+<section class="notification-settings-page" aria-labelledby="notification-settings-title">
+  <app-page-header
+    title="Notification Settings"
+    titleId="notification-settings-title"
+    subtitle="Optional reminders for your planned tasks"
+    icon="notifications"
+  />
+
+  <mat-card class="notification-settings-page__status">
+    <mat-card-header>
+      <mat-icon mat-card-avatar aria-hidden="true" fontIcon="notifications_active" />
+      <mat-card-title>Push notifications</mat-card-title>
+      <mat-card-subtitle>Reminder delivery is handled by the server; the app stays fully usable without notifications.</mat-card-subtitle>
+    </mat-card-header>
+
+    <mat-card-content>
+      @if (!isSupported()) {
+        <app-empty-state
+          title="Not available"
+          [message]="unsupportedReason()"
+          icon="notifications_off"
+        />
+      } @else if (isBlocked()) {
+        <app-empty-state
+          title="Notifications blocked"
+          message="Notifications are blocked for this site. Enable them in your browser settings, then reload this page."
+          icon="notifications_paused"
+        />
+      } @else {
+        <p class="notification-settings-page__permission" aria-live="polite">
+          Permission status: <strong>{{ permission() }}</strong>
+        </p>
+
+        @if (isEnabled()) {
+          <p>Notifications are enabled on this device.</p>
+        } @else {
+          <p>Enable notifications to get reminders for tasks that are due.</p>
+        }
+      }
+
+      @if (actionMessage(); as message) {
+        <p class="notification-settings-page__action-message" role="status" aria-live="polite">
+          {{ message }}
+        </p>
+      }
+    </mat-card-content>
+
+    <mat-card-actions>
+      @if (isSupported() && !isBlocked()) {
+        <button
+          mat-flat-button
+          color="primary"
+          type="button"
+          [disabled]="!canEnable()"
+          (click)="enableNotifications()"
+        >
+          <mat-icon aria-hidden="true" fontIcon="notifications_active" />
+          {{ isEnabled() ? 'Re-register this device' : 'Enable notifications' }}
+        </button>
+      }
+      <button mat-stroked-button type="button" [disabled]="busy()" (click)="loadSubscriptions()">
+        <mat-icon aria-hidden="true" fontIcon="refresh" />
+        Refresh
+      </button>
+    </mat-card-actions>
+  </mat-card>
+
+  <section class="notification-settings-page__devices" aria-labelledby="notification-devices-title">
+    <h2 id="notification-devices-title">Registered devices</h2>
+
+    <app-api-error-summary [error]="listError()" />
+
+    @if (loadingList()) {
+      <app-loading-indicator message="Loading registered devices..." />
+    } @else if (subscriptions().length === 0) {
+      <app-empty-state
+        title="No devices registered"
+        message="You have not registered any device for push notifications yet."
+        icon="devices"
+      />
+    } @else {
+      <ul class="notification-settings-page__device-list">
+        @for (subscription of subscriptions(); track subscription.id) {
+          <li class="notification-settings-page__device">
+            <div class="notification-settings-page__device-info">
+              <mat-icon aria-hidden="true" fontIcon="devices" />
+              <div>
+                <p class="notification-settings-page__device-endpoint">{{ subscription.endpoint }}</p>
+                <p class="notification-settings-page__device-meta">
+                  Registered {{ subscription.createdAt | date: 'medium' }}
+                </p>
+              </div>
+            </div>
+            <button
+              mat-stroked-button
+              color="warn"
+              type="button"
+              [disabled]="busy()"
+              (click)="deactivate(subscription)"
+            >
+              Deactivate
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+</section>

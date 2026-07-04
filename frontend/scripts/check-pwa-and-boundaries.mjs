@@ -96,6 +96,21 @@ const deferredPhase7FeatureDirectories = [
   'storage',
 ];
 
+const notificationsFeaturePrefix = 'src/app/features/settings/notifications/';
+const frontendPushTablePattern = /\bpush_subscriptions\b/;
+const frontendReminderSchedulerPatterns = [
+  /\bset(?:Timeout|Interval)\s*\(/,
+  /\breminderType\s*:/,
+  /\bscheduledFor\s*:/,
+];
+const startupBootstrapFiles = new Set([
+  'src/main.ts',
+  'src/app/app.config.ts',
+  'src/app/app.ts',
+  'src/app/core/layout/app-shell.ts',
+]);
+const autoPermissionRequestPattern = /requestPermission\s*\(/;
+
 const isAuthInfrastructureFile = (relativePath) => relativePath.startsWith('src/app/core/auth/');
 const isHttpInfrastructureFile = (relativePath) =>
   relativePath.startsWith('src/app/core/api/') ||
@@ -254,6 +269,28 @@ const findFrontendBoundaryViolations = (relativePath, content) => {
     );
   }
 
+  if (isFrontendSourceFile(relativePath) && frontendPushTablePattern.test(content)) {
+    violations.push(
+      `Frontend must not reference the push_subscriptions table directly in ${relativePath}; use the /push/subscriptions API.`,
+    );
+  }
+
+  if (
+    relativePath.startsWith(notificationsFeaturePrefix) &&
+    !relativePath.endsWith('.spec.ts') &&
+    frontendReminderSchedulerPatterns.some((pattern) => pattern.test(content))
+  ) {
+    violations.push(
+      `Notification frontend code must not schedule reminders or run reminder timers in ${relativePath}. Reminder delivery is backend-owned.`,
+    );
+  }
+
+  if (startupBootstrapFiles.has(relativePath) && autoPermissionRequestPattern.test(content)) {
+    violations.push(
+      `App startup must not request notification permission automatically in ${relativePath}.`,
+    );
+  }
+
   return violations;
 };
 
@@ -387,6 +424,24 @@ assertBoundarySelfTestRejects(
   "return this.api.post('/plantings', body);",
   'must not call planting',
   'src/app/features/ai/pages/example-page.ts',
+);
+assertBoundarySelfTestRejects(
+  'direct push_subscriptions table access in frontend code',
+  "const table = 'push_subscriptions';",
+  'push_subscriptions table directly',
+  'src/app/features/settings/notifications/data-access/example.ts',
+);
+assertBoundarySelfTestRejects(
+  'reminder timers in notification frontend code',
+  'setInterval(() => sendReminder(), 1000);',
+  'must not schedule reminders or run reminder timers',
+  'src/app/features/settings/notifications/pages/example.ts',
+);
+assertBoundarySelfTestRejects(
+  'automatic notification permission request at startup',
+  'Notification.requestPermission();',
+  'must not request notification permission automatically',
+  'src/app/app.config.ts',
 );
 
 const angular = readJson('angular.json');

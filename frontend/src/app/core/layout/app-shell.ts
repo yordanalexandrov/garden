@@ -54,7 +54,8 @@ export const NAVIGATION_SECTIONS: readonly NavigationSection[] = [
     label: 'Tools',
     items: [
       { label: 'AI Assistant', route: '/ai', icon: 'auto_awesome', exact: false },
-      { label: 'Settings', route: '/settings', icon: 'settings', exact: false },
+      { label: 'Notifications', route: '/settings/notifications', icon: 'notifications', exact: false },
+      { label: 'Settings', route: '/settings', icon: 'settings', exact: true },
     ],
   },
 ];
