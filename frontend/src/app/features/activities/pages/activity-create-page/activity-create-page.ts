@@ -9,7 +9,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatOptionModule } from '@angular/material/core';
 import { MatSelectModule } from '@angular/material/select';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { ApiError } from '../../../../core/errors/api-error';
 import { mapApiError } from '../../../../core/errors/api-error.mapper';
@@ -19,6 +19,7 @@ import { ProductUsageFormArray } from '../../../../shared/forms/product-usage-fo
 import { BulkTargetIntent, BulkTargetSelector } from '../../../../shared/selectors/bulk-target-selector/bulk-target-selector';
 import { PlacesApiService } from '../../../places/places-api.service';
 import { PlaceListItem } from '../../../places/places.models';
+import { SchedulesApiService } from '../../../schedules/schedules-api.service';
 import { ActivitiesApiService } from '../../activities-api.service';
 import {
   ACTIVITY_TYPES,
@@ -32,6 +33,17 @@ import {
 function localDateTimeString(): string {
   const now = new Date();
   return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
+function buildPrefilledNotes(notes: string | null, amountMinutes: number | null): string {
+  const parts: string[] = [];
+  if (notes) {
+    parts.push(notes);
+  }
+  if (amountMinutes) {
+    parts.push(`~${amountMinutes} мин`);
+  }
+  return parts.join(' · ');
 }
 
 @Component({
@@ -67,6 +79,9 @@ export class ActivityCreatePage {
   readonly productUsages = signal<readonly ActivityProductUsageRequest[]>([]);
   readonly productUsagesValid = signal(true);
   readonly shortageOverrideVisible = signal(false);
+  readonly sourceOccurrenceId = signal<string | null>(null);
+  readonly initialScope = signal<TargetScopeType | null>(null);
+  readonly initialSelectedIds = signal<readonly string[] | null>(null);
 
   readonly form = new FormGroup({
     placeId: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
@@ -81,6 +96,8 @@ export class ActivityCreatePage {
 
   private readonly activitiesApi = inject(ActivitiesApiService);
   private readonly placesApi = inject(PlacesApiService);
+  private readonly schedulesApi = inject(SchedulesApiService);
+  private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
 
   constructor() {
@@ -88,6 +105,28 @@ export class ActivityCreatePage {
       .list({ page: 1, pageSize: 100 })
       .pipe(takeUntilDestroyed())
       .subscribe((result) => this.places.set(result.items));
+
+    const occurrenceId = this.route.snapshot.queryParamMap.get('occurrenceId');
+    if (occurrenceId) {
+      this.prefillFromOccurrence(occurrenceId);
+    }
+  }
+
+  private prefillFromOccurrence(occurrenceId: string): void {
+    this.schedulesApi
+      .getOccurrence(occurrenceId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (occurrence) => {
+          this.sourceOccurrenceId.set(occurrence.id);
+          this.form.controls.placeId.setValue(occurrence.placeId);
+          this.form.controls.type.setValue(occurrence.activityType as ActivityType);
+          this.form.controls.notes.setValue(buildPrefilledNotes(occurrence.notes, occurrence.amountMinutes));
+          this.initialScope.set(occurrence.targetScopeType);
+          this.initialSelectedIds.set(occurrence.targets.map((target) => target.targetId));
+        },
+        error: (error: unknown) => this.error.set(mapApiError(error)),
+      });
   }
 
   selectedPlaceName(): string {
@@ -164,6 +203,7 @@ export class ActivityCreatePage {
       notes: value.notes || null,
       productUsages: this.productUsages(),
       allowInventoryShortage: value.allowInventoryShortage,
+      ...(this.sourceOccurrenceId() ? { sourceOccurrenceId: this.sourceOccurrenceId() } : {}),
     };
   }
 
