@@ -1,0 +1,116 @@
+import type { AppConfig } from "../config/config.js";
+import type { DbClient } from "../db/transaction.js";
+import { createPushAdapter } from "../integrations/push/push-adapter.factory.js";
+import type { PushPort } from "../integrations/push/push.port.js";
+import { KyselyPushSubscriptionsRepository } from "../modules/notifications/push-subscriptions.repository.js";
+import { KyselyReminderDeliveryRepository } from "../modules/notifications/reminder-delivery.repository.js";
+import {
+  ReminderDeliveryService,
+  type ReminderDeliveryLogger,
+  type ReminderDeliveryResult
+} from "../modules/notifications/reminder-delivery.service.js";
+
+const DEFAULT_INTERVAL_SECONDS = 60;
+const MIN_INTERVAL_SECONDS = 5;
+
+export type ReminderDeliveryWorkerDeps = {
+  config: AppConfig;
+  db: DbClient;
+  pushPort?: PushPort;
+  logger?: ReminderDeliveryLogger;
+};
+
+/**
+ * Explicit owner of periodic reminder delivery. The worker is backend-owned and
+ * opt-in via `WORKER_ENABLED`; there is no frontend timer. Each tick runs one
+ * delivery pass and reschedules only after the pass settles, so ticks never
+ * overlap.
+ */
+export class ReminderDeliveryWorker {
+  private readonly service: ReminderDeliveryService;
+  private readonly intervalMs: number;
+  private readonly logger: ReminderDeliveryLogger | undefined;
+  private timer: NodeJS.Timeout | undefined;
+  private running = false;
+  private stopped = false;
+
+  constructor(deps: ReminderDeliveryWorkerDeps) {
+    const pushPort = deps.pushPort ?? createPushAdapter(deps.config);
+
+    this.service = new ReminderDeliveryService(
+      new KyselyReminderDeliveryRepository(deps.db),
+      new KyselyPushSubscriptionsRepository(deps.db),
+      pushPort,
+      deps.logger === undefined ? {} : { logger: deps.logger }
+    );
+    this.intervalMs = resolveIntervalMs(deps.config);
+    this.logger = deps.logger;
+  }
+
+  start(): void {
+    if (this.timer !== undefined) {
+      return;
+    }
+
+    this.stopped = false;
+    this.logger?.info({ intervalMs: this.intervalMs }, "Reminder delivery worker started");
+    this.scheduleNext();
+  }
+
+  stop(): void {
+    this.stopped = true;
+
+    if (this.timer !== undefined) {
+      clearTimeout(this.timer);
+      this.timer = undefined;
+    }
+  }
+
+  async runOnce(now: Date = new Date()): Promise<ReminderDeliveryResult> {
+    return this.service.deliverDueReminders(now);
+  }
+
+  private scheduleNext(): void {
+    if (this.stopped) {
+      return;
+    }
+
+    // The timer must keep the event loop alive so the standalone worker
+    // process (`npm run worker`) stays running between passes; the pg pool is
+    // lazy and holds no socket until the first query. In-process use is safe
+    // because the server calls stop() on close, which clears this timer.
+    this.timer = setTimeout(() => {
+      void this.tick();
+    }, this.intervalMs);
+  }
+
+  private async tick(): Promise<void> {
+    if (this.running) {
+      return;
+    }
+
+    this.running = true;
+
+    try {
+      const result = await this.runOnce();
+
+      if (result.processed > 0) {
+        this.logger?.info({ ...result }, "Reminder delivery pass completed");
+      }
+    } catch (error) {
+      this.logger?.error({ err: error }, "Reminder delivery pass failed");
+    } finally {
+      this.running = false;
+      this.scheduleNext();
+    }
+  }
+}
+
+function resolveIntervalMs(config: AppConfig): number {
+  const seconds = config.integrations.reminderJobIntervalSeconds ?? DEFAULT_INTERVAL_SECONDS;
+  return Math.max(seconds, MIN_INTERVAL_SECONDS) * 1000;
+}
+
+export function isWorkerEnabled(config: AppConfig): boolean {
+  return config.integrations.workerEnabled === true;
+}

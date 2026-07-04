@@ -7,6 +7,7 @@ import { createDbClient } from "./db/db.js";
 import type { DbClient } from "./db/transaction.js";
 import { createSupabaseAuthAdapterFromConfig } from "./integrations/auth/auth-adapter.factory.js";
 import { KyselyAccountsRepository } from "./modules/accounts/accounts.repository.js";
+import { isWorkerEnabled, ReminderDeliveryWorker } from "./worker/reminder-delivery.worker.js";
 
 async function start(): Promise<void> {
   let app: FastifyInstance | undefined;
@@ -24,6 +25,16 @@ async function start(): Promise<void> {
         accountsRepository: new KyselyAccountsRepository(db)
       }
     });
+
+    if (isWorkerEnabled(config)) {
+      const worker = new ReminderDeliveryWorker({ config, db, logger: app.log });
+      worker.start();
+      app.addHook("onClose", async () => {
+        worker.stop();
+        await Promise.resolve();
+      });
+      app.log.info("Reminder delivery worker enabled");
+    }
 
     app.log.info({ config: safeConfigForLogging(config) }, "Starting Gardening Helper API");
     await app.listen({ host: config.host, port: config.port });
