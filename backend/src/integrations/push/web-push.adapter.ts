@@ -1,7 +1,7 @@
 import webpush from "web-push";
 
 import { PushProviderError, type PushPort } from "./push.port.js";
-import type { SendReminderInput } from "./push.types.js";
+import type { PushSubscriptionTarget, SendNotificationInput, SendReminderInput } from "./push.types.js";
 
 export type WebPushAdapterConfig = {
   publicKey: string;
@@ -20,16 +20,24 @@ export class WebPushAdapter implements PushPort {
   }
 
   async sendReminder(input: SendReminderInput): Promise<void> {
+    await this.send(input.subscription, JSON.stringify(input.payload));
+  }
+
+  async sendNotification(input: SendNotificationInput): Promise<void> {
+    await this.send(input.subscription, JSON.stringify(input.payload));
+  }
+
+  private async send(subscription: PushSubscriptionTarget, payload: string): Promise<void> {
     try {
       await webpush.sendNotification(
         {
-          endpoint: input.subscription.endpoint,
+          endpoint: subscription.endpoint,
           keys: {
-            p256dh: input.subscription.p256dh,
-            auth: input.subscription.auth
+            p256dh: subscription.p256dh,
+            auth: subscription.auth
           }
         },
-        JSON.stringify(input.payload)
+        payload
       );
     } catch (error) {
       const statusCode = extractStatusCode(error);

@@ -49,7 +49,7 @@ function toSeconds(time: string): string {
   return time.length === 5 ? `${time}:00` : time;
 }
 
-function localTimeToUtcDate(date: string, time: string, timezone: string): Date {
+export function localTimeToUtcDate(date: string, time: string, timezone: string): Date {
   const [year, month, day] = date.split("-").map(Number);
   const [hour, minute, second] = time.split(":").map(Number);
 
