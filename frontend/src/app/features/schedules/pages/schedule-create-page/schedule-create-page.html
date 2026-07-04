@@ -1,0 +1,116 @@
+<section class="schedule-create" aria-labelledby="schedule-create-title">
+  <app-page-header
+    title="Нов график"
+    titleId="schedule-create-title"
+    subtitle="Периодично поливане"
+    icon="event_repeat"
+  />
+
+  <app-api-error-summary [error]="error()" />
+
+  <form [formGroup]="form" (ngSubmit)="submit()">
+    <mat-card>
+      <mat-card-content class="schedule-create__grid">
+        <mat-form-field appearance="outline">
+          <mat-label>Място</mat-label>
+          <mat-select formControlName="placeId">
+            @for (place of places(); track place.id) {
+              <mat-option [value]="place.id">{{ place.name }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Име (по избор)</mat-label>
+          <input matInput formControlName="name" placeholder="напр. Поливане на доматите" />
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Количество (минути, по избор)</mat-label>
+          <input matInput type="number" min="1" formControlName="amountMinutes" />
+        </mat-form-field>
+      </mat-card-content>
+    </mat-card>
+
+    <mat-card>
+      <mat-card-header><mat-card-title>Цел</mat-card-title></mat-card-header>
+      <mat-card-content>
+        <app-bulk-target-selector [placeId]="placeId()" (intentChange)="onTargetIntent($event)" />
+      </mat-card-content>
+    </mat-card>
+
+    <mat-card>
+      <mat-card-header><mat-card-title>Периодичност</mat-card-title></mat-card-header>
+      <mat-card-content class="schedule-create__grid">
+        <mat-form-field appearance="outline">
+          <mat-label>Честота</mat-label>
+          <mat-select formControlName="frequency">
+            <mat-option value="every_n_days">На всеки N дни</mat-option>
+            <mat-option value="weekly">Седмично</mat-option>
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>{{ isWeekly() ? 'На всеки N седмици' : 'На всеки N дни' }}</mat-label>
+          <input matInput type="number" min="1" formControlName="interval" />
+        </mat-form-field>
+
+        @if (isWeekly()) {
+          <mat-form-field appearance="outline">
+            <mat-label>Дни от седмицата</mat-label>
+            <mat-select formControlName="weekdays" multiple>
+              @for (day of weekdayOptions; track day.value) {
+                <mat-option [value]="day.value">{{ day.label }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        }
+
+        <mat-form-field appearance="outline">
+          <mat-label>Час</mat-label>
+          <input matInput type="time" formControlName="timeOfDay" />
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Начална дата</mat-label>
+          <input matInput type="date" formControlName="startsOn" />
+        </mat-form-field>
+      </mat-card-content>
+
+      <mat-card-content>
+        <mat-radio-group formControlName="endMode" class="schedule-create__end-modes">
+          <mat-radio-button value="never">Без край</mat-radio-button>
+          <mat-radio-button value="until">До дата</mat-radio-button>
+          <mat-radio-button value="count">След N повторения</mat-radio-button>
+        </mat-radio-group>
+
+        @if (form.controls.endMode.value === 'until') {
+          <mat-form-field appearance="outline">
+            <mat-label>Крайна дата</mat-label>
+            <input matInput type="date" formControlName="endsOn" />
+          </mat-form-field>
+        }
+        @if (form.controls.endMode.value === 'count') {
+          <mat-form-field appearance="outline">
+            <mat-label>Брой повторения</mat-label>
+            <input matInput type="number" min="1" formControlName="maxOccurrences" />
+          </mat-form-field>
+        }
+      </mat-card-content>
+    </mat-card>
+
+    <mat-card>
+      <mat-card-content>
+        <mat-form-field appearance="outline" class="schedule-create__notes">
+          <mat-label>Бележки (по избор)</mat-label>
+          <textarea matInput formControlName="notes" rows="2"></textarea>
+        </mat-form-field>
+      </mat-card-content>
+    </mat-card>
+
+    <div class="schedule-create__actions">
+      <a mat-button [routerLink]="['/schedules']">Отказ</a>
+      <button mat-flat-button color="primary" type="submit" [disabled]="saving()">Създай график</button>
+    </div>
+  </form>
+</section>

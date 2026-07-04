@@ -6,6 +6,7 @@ import { of, throwError } from 'rxjs';
 
 import { ApiError } from '../../core/errors/api-error';
 import { PlacesApiService } from '../places/places-api.service';
+import { SchedulesApiService } from '../schedules/schedules-api.service';
 import { CalendarApiService } from './calendar-api.service';
 import { CalendarPage } from './pages/calendar-page/calendar-page';
 
@@ -69,11 +70,13 @@ const calendarFeed = () => ({
   ],
   problemDates: [],
   problems: [],
+  scheduleOccurrences: [],
 });
 
 describe('Phase 20 calendar page', () => {
   const calendarApi = { getCalendar: vi.fn() };
   const placesApi = { list: vi.fn() };
+  const schedulesApi = { snoozeOccurrence: vi.fn(), discardOccurrence: vi.fn() };
   const dialog = { open: vi.fn() };
 
   beforeEach(() => {
@@ -96,6 +99,7 @@ describe('Phase 20 calendar page', () => {
         },
         { provide: CalendarApiService, useValue: calendarApi },
         { provide: PlacesApiService, useValue: placesApi },
+        { provide: SchedulesApiService, useValue: schedulesApi },
         { provide: MatDialog, useValue: dialog },
       ],
     });

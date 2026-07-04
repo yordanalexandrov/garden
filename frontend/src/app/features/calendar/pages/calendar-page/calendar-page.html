@@ -95,6 +95,10 @@
               <a [class]="itemClass(item)" [routerLink]="['/problems', item.id]">
                 <span>{{ item.title }}</span>
               </a>
+            } @else if (item.type === 'scheduleOccurrence') {
+              <span [class]="itemClass(item)">
+                <span>{{ item.scheduledTime }} · поливане</span>
+              </span>
             } @else {
               <button [class]="itemClass(item)" type="button" (click)="openWeather(item)">
                 <span>{{ item.eventType }}</span>
@@ -125,6 +129,39 @@
             <button type="button" (click)="openQuarantine(item)">{{ item.title }}</button>
           } @else if (item.type === 'problem') {
             <a [routerLink]="['/problems', item.id]">{{ item.title }}</a>
+          } @else if (item.type === 'scheduleOccurrence') {
+            <span class="agenda-row__schedule">
+              <span>{{ item.scheduledTime }} · поливане ({{ item.status }})</span>
+              @if (item.status === 'pending' || item.status === 'snoozed' || item.status === 'missed') {
+                <span class="agenda-row__schedule-actions">
+                  <button
+                    mat-button
+                    type="button"
+                    [disabled]="actingOccurrence() === item.id"
+                    (click)="snoozeOccurrence(item, 'half_day')"
+                  >
+                    Отложи ½ ден
+                  </button>
+                  <button
+                    mat-button
+                    type="button"
+                    [disabled]="actingOccurrence() === item.id"
+                    (click)="snoozeOccurrence(item, 'one_day')"
+                  >
+                    Отложи 1 ден
+                  </button>
+                  <button
+                    mat-button
+                    color="warn"
+                    type="button"
+                    [disabled]="actingOccurrence() === item.id"
+                    (click)="discardOccurrence(item)"
+                  >
+                    Откажи
+                  </button>
+                </span>
+              }
+            </span>
           } @else {
             <button type="button" (click)="openWeather(item)">
               {{ item.eventType }}

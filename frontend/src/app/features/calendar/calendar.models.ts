@@ -60,6 +60,20 @@ export interface CalendarProblemItem {
   readonly isResolutionEntry: boolean;
 }
 
+export interface CalendarScheduleOccurrenceItem {
+  readonly id: string;
+  readonly type: 'scheduleOccurrence';
+  readonly scheduleId: string;
+  readonly activityType: string;
+  readonly scheduledDate: string;
+  readonly scheduledTime: string;
+  readonly status: string;
+  readonly amountMinutes: number | null;
+  readonly placeId: string;
+  readonly targetScopeType: string;
+  readonly targetSummary: string;
+}
+
 export interface CalendarFeed {
   readonly activities: readonly CalendarActivityItem[];
   readonly tasks: readonly CalendarTaskItem[];
@@ -67,6 +81,7 @@ export interface CalendarFeed {
   readonly weatherEvents: readonly CalendarWeatherEventItem[];
   readonly problemDates: readonly string[];
   readonly problems: readonly CalendarProblemItem[];
+  readonly scheduleOccurrences: readonly CalendarScheduleOccurrenceItem[];
 }
 
 export type CalendarItem =
@@ -74,7 +89,8 @@ export type CalendarItem =
   | CalendarTaskItem
   | CalendarQuarantinePeriodItem
   | CalendarWeatherEventItem
-  | CalendarProblemItem;
+  | CalendarProblemItem
+  | CalendarScheduleOccurrenceItem;
 
 export interface CalendarDay {
   readonly date: string;
