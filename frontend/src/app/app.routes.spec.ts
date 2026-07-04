@@ -64,6 +64,7 @@ describe('app routes', () => {
                 weatherEvents: [],
                 problemDates: [],
                 problems: [],
+                scheduleOccurrences: [],
               }),
           },
         },

@@ -54,6 +54,11 @@ export const routes: Routes = [
       import('./features/tasks/tasks.routes').then((module) => module.tasksRoutes),
   },
   {
+    path: 'schedules',
+    loadChildren: () =>
+      import('./features/schedules/schedules.routes').then((module) => module.schedulesRoutes),
+  },
+  {
     path: 'ai',
     loadChildren: () => import('./features/ai/ai.routes').then((module) => module.aiRoutes),
   },

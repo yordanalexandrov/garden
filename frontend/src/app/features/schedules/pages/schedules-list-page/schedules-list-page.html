@@ -1,0 +1,74 @@
+<section class="schedules-page" aria-labelledby="schedules-title">
+  <app-page-header
+    title="Графици"
+    titleId="schedules-title"
+    subtitle="Периодични дейности (поливане)"
+    icon="event_repeat"
+  />
+
+  <div class="schedules-page__actions">
+    <a mat-flat-button color="primary" [routerLink]="['/schedules/new']">
+      <mat-icon>add</mat-icon>
+      Нов график
+    </a>
+  </div>
+
+  <form class="schedules-page__filters" [formGroup]="filters" (ngSubmit)="search()">
+    <mat-form-field appearance="outline">
+      <mat-label>Място</mat-label>
+      <mat-select formControlName="placeId">
+        <mat-option [value]="null">Всички места</mat-option>
+        @for (place of places(); track place.id) {
+          <mat-option [value]="place.id">{{ place.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Статус</mat-label>
+      <mat-select formControlName="status">
+        <mat-option [value]="null">Всички</mat-option>
+        @for (status of scheduleStatuses; track status) {
+          <mat-option [value]="status">{{ status }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <button mat-flat-button type="submit">Филтрирай</button>
+  </form>
+
+  <app-api-error-summary [error]="error()" />
+
+  @if (loading()) {
+    <app-loading-indicator message="Зареждане на графици..." />
+  } @else if (schedules().length === 0) {
+    <app-empty-state title="Няма графици" message="Създай график, за да планираш периодични дейности." />
+  } @else {
+    <div class="schedules-page__list">
+      @for (schedule of schedules(); track schedule.id) {
+        <mat-card class="schedule-card" [class.schedule-card--paused]="schedule.status === 'paused'">
+          <mat-card-header>
+            <mat-card-title>{{ schedule.name || 'Поливане' }}</mat-card-title>
+            <mat-card-subtitle>{{ recurrenceSummary(schedule) }} · {{ schedule.status }}</mat-card-subtitle>
+          </mat-card-header>
+          <mat-card-content>
+            <p>{{ schedule.targetSummary }}</p>
+            <p class="schedule-card__dates">
+              От {{ schedule.startsOn }}@if (schedule.endsOn) { до {{ schedule.endsOn }} }
+            </p>
+          </mat-card-content>
+          <mat-card-actions>
+            @if (schedule.status === 'active') {
+              <button mat-button [disabled]="acting() === schedule.id" (click)="pause(schedule)">Пауза</button>
+            } @else {
+              <button mat-button [disabled]="acting() === schedule.id" (click)="resume(schedule)">Възобнови</button>
+            }
+            <button mat-button color="warn" [disabled]="acting() === schedule.id" (click)="archive(schedule)">
+              Архивирай
+            </button>
+          </mat-card-actions>
+        </mat-card>
+      }
+    </div>
+  }
+</section>

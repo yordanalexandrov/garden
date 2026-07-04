@@ -39,6 +39,7 @@ export const NAVIGATION_SECTIONS: readonly NavigationSection[] = [
     items: [
       { label: 'Calendar', route: '/calendar', icon: 'calendar_month', exact: false },
       { label: 'Tasks', route: '/tasks', icon: 'event_available', exact: false },
+      { label: 'Графици', route: '/schedules', icon: 'event_repeat', exact: false },
       { label: 'Activities', route: '/activities', icon: 'task_alt', exact: false },
       { label: 'Problems', route: '/problems', icon: 'report_problem', exact: false },
     ],

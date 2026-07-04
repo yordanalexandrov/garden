@@ -27,8 +27,11 @@ import {
   CalendarFeed,
   CalendarItem,
   CalendarQuarantinePeriodItem,
+  CalendarScheduleOccurrenceItem,
   CalendarWeatherEventItem,
 } from '../../calendar.models';
+import { SchedulesApiService } from '../../../schedules/schedules-api.service';
+import { SnoozeType } from '../../../schedules/schedules.models';
 import { ProblemsApiService } from '../../../problems/problems-api.service';
 import { CalendarLegend } from '../../components/calendar-legend/calendar-legend';
 import { LoadingIndicator } from '../../../../shared/components/loading-indicator/loading-indicator';
@@ -44,6 +47,7 @@ const emptyFeed = (): CalendarFeed => ({
   weatherEvents: [],
   problemDates: [],
   problems: [],
+  scheduleOccurrences: [],
 });
 
 @Component({
@@ -86,6 +90,7 @@ export class CalendarPage {
   });
   readonly problemDatesSet = computed(() => new Set(this.feed().problemDates));
   readonly problemsLoading = signal(false);
+  readonly actingOccurrence = signal<string | null>(null);
   readonly placeId = new FormControl<string | null>(null);
   readonly visibleMonth = signal(startOfMonth(new Date()));
   readonly todayIso = formatDate(new Date());
@@ -94,6 +99,7 @@ export class CalendarPage {
   private readonly placesApi = inject(PlacesApiService);
   private readonly weatherApi = inject(WeatherApiService);
   private readonly problemsApi = inject(ProblemsApiService);
+  private readonly schedulesApi = inject(SchedulesApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
@@ -206,6 +212,10 @@ export class CalendarPage {
       return item.date;
     }
 
+    if (item.type === 'scheduleOccurrence') {
+      return item.scheduledDate;
+    }
+
     return item.date;
   }
 
@@ -220,7 +230,36 @@ export class CalendarPage {
         : 'calendar-item calendar-item--problem';
     }
 
+    if (item.type === 'scheduleOccurrence') {
+      return `calendar-item calendar-item--schedule calendar-item--schedule-${item.status}`;
+    }
+
     return `calendar-item calendar-item--${item.type}`;
+  }
+
+  snoozeOccurrence(occurrence: CalendarScheduleOccurrenceItem, type: SnoozeType): void {
+    this.runOccurrenceAction(occurrence.id, this.schedulesApi.snoozeOccurrence(occurrence.id, type));
+  }
+
+  discardOccurrence(occurrence: CalendarScheduleOccurrenceItem): void {
+    this.runOccurrenceAction(occurrence.id, this.schedulesApi.discardOccurrence(occurrence.id));
+  }
+
+  private runOccurrenceAction(
+    id: string,
+    action: ReturnType<SchedulesApiService['discardOccurrence']>,
+  ): void {
+    this.actingOccurrence.set(id);
+    action.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.actingOccurrence.set(null);
+        this.load();
+      },
+      error: (error: unknown) => {
+        this.actingOccurrence.set(null);
+        this.error.set(mapApiError(error));
+      },
+    });
   }
 
   openQuarantine(period: CalendarQuarantinePeriodItem): void {
@@ -321,6 +360,7 @@ const buildAgenda = (feed: CalendarFeed): readonly CalendarItem[] =>
     ...feed.quarantinePeriods,
     ...feed.weatherEvents,
     ...feed.problems,
+    ...feed.scheduleOccurrences,
   ].sort((left, right) => compareCalendarItems(left, right));
 
 const compareCalendarItems = (left: CalendarItem, right: CalendarItem): number =>
@@ -350,6 +390,10 @@ const dateKey = (item: CalendarItem): string => {
 
   if (item.type === 'problem') {
     return item.date;
+  }
+
+  if (item.type === 'scheduleOccurrence') {
+    return item.scheduledDate;
   }
 
   return item.date;
