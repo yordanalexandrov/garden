@@ -6,6 +6,7 @@ import { allocateInventoryFefo } from "../inventory/inventory-allocator.js";
 import { assertSameInventoryUnit } from "../inventory/inventory-policy.js";
 import type { InventoryRepository } from "../inventory/inventory.types.js";
 import type { Product, ProductsRepository, ProductUsageRule } from "../products/products.types.js";
+import type { SchedulesRepository } from "../schedules/schedule.types.js";
 import type { ResolvedTarget, TargetRef, TargetResolver } from "../targets/target-resolver.types.js";
 import type {
   ActivitiesRepository,
@@ -15,6 +16,7 @@ import type {
   ActivityCorrectionMovementSummary,
   ActivityProductUsage,
   ActivityProductUsageInput,
+  ClosedOccurrenceSummary,
   CorrectActivityRequest,
   CorrectActivityResult,
   CreateActivityRequest,
@@ -41,7 +43,8 @@ export class ActivitiesService {
     private readonly inventoryRepository: InventoryRepository,
     private readonly targetResolver: TargetResolver,
     private readonly dbClient: DbClient,
-    private readonly auditService?: AuditService
+    private readonly auditService?: AuditService,
+    private readonly schedulesRepository?: SchedulesRepository
   ) {}
 
   async listActivities(actor: AuthenticatedActor, filters: ListActivitiesFilters): Promise<PaginatedActivities> {
@@ -161,6 +164,8 @@ export class ActivitiesService {
         }
       }
 
+      const closedOccurrence = await this.closeSourceOccurrence(actor.accountId, activity.id, input, trx);
+
       await this.auditService?.logActorEvent(
         {
           actor,
@@ -171,7 +176,8 @@ export class ActivitiesService {
             activityId: activity.id,
             inventoryMovementsCount: inventoryEffects.length,
             quarantinePeriodsCount: quarantinePeriods.length,
-            suggestedTasksCount: suggestedTasks.length
+            suggestedTasksCount: suggestedTasks.length,
+            closedOccurrenceId: closedOccurrence?.id ?? null
           }
         },
         trx
@@ -188,9 +194,60 @@ export class ActivitiesService {
         inventoryEffects,
         quarantinePeriods,
         suggestedTasks,
-        warnings
+        warnings,
+        closedOccurrence
       };
     });
+  }
+
+  // When an activity is created from accepting a schedule occurrence, close that
+  // occurrence (done + activityId) atomically. A conditional claim guards against
+  // races; a failed claim rolls back the whole activity transaction.
+  private async closeSourceOccurrence(
+    accountId: UUID,
+    activityId: UUID,
+    input: CreateActivityRequest,
+    trx: DbHandle
+  ): Promise<ClosedOccurrenceSummary | null> {
+    if (input.sourceOccurrenceId === undefined || input.sourceOccurrenceId === null) {
+      return null;
+    }
+
+    if (this.schedulesRepository === undefined) {
+      throw new AppError("INTERNAL_ERROR", "Occurrence closing requires the schedules repository");
+    }
+
+    const occurrence = await this.schedulesRepository.findOccurrenceById(accountId, input.sourceOccurrenceId, trx);
+    if (occurrence === null) {
+      throw new AppError("NOT_FOUND", "Schedule occurrence not found");
+    }
+
+    const schedule = await this.schedulesRepository.findById(accountId, occurrence.scheduleId, trx);
+    if (schedule === null) {
+      throw new AppError("NOT_FOUND", "Schedule not found");
+    }
+
+    if (schedule.placeId !== input.placeId) {
+      throw new AppError("BUSINESS_RULE_VIOLATION", "Activity place must match the schedule place");
+    }
+
+    if (schedule.activityType !== input.type) {
+      throw new AppError("BUSINESS_RULE_VIOLATION", "Activity type must match the schedule activity type");
+    }
+
+    const closed = await this.schedulesRepository.updateOccurrenceStatus(
+      accountId,
+      input.sourceOccurrenceId,
+      ["pending", "snoozed", "missed"],
+      { status: "done", activityId },
+      trx
+    );
+
+    if (closed === null) {
+      throw new AppError("CONFLICT", "Schedule occurrence is no longer actionable");
+    }
+
+    return { id: closed.id, status: "done" };
   }
 
   async correctActivity(actor: AuthenticatedActor, activityId: UUID, input: CorrectActivityRequest): Promise<CorrectActivityResult> {

@@ -88,6 +88,7 @@ export class KyselyCalendarRepository implements CalendarRepository {
         "occ.scheduled_date as scheduled_date",
         "occ.scheduled_time as scheduled_time",
         "occ.status as status",
+        "occ.snooze_type as snooze_type",
         "s.amount_minutes as amount_minutes",
         "s.target_scope_type as target_scope_type",
         eb
@@ -115,7 +116,8 @@ export class KyselyCalendarRepository implements CalendarRepository {
       type: "scheduleOccurrence",
       scheduleId: row.schedule_id,
       activityType: row.activity_type,
-      scheduledDate: row.scheduled_date,
+      // A one-day snooze keeps scheduled_date but should surface on the next day.
+      scheduledDate: displayDate(row.scheduled_date, row.status, row.snooze_type),
       scheduledTime: row.scheduled_time.length >= 5 ? row.scheduled_time.slice(0, 5) : row.scheduled_time,
       status: row.status,
       amountMinutes: row.amount_minutes,
@@ -304,5 +306,17 @@ export class KyselyCalendarRepository implements CalendarRepository {
 
     return [...observedRows.map(toItem), ...resolvedRows.map(toItem)].sort((a, b) => a.date.localeCompare(b.date));
   }
+}
+
+// A one-day-snoozed occurrence keeps its scheduled_date but is surfaced on the
+// following day; half-day snoozes and everything else stay on scheduled_date.
+function displayDate(scheduledDate: string, status: string, snoozeType: string | null): string {
+  if (status === "snoozed" && snoozeType === "one_day") {
+    const next = new Date(`${scheduledDate}T00:00:00.000Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    return next.toISOString().slice(0, 10);
+  }
+
+  return scheduledDate;
 }
 

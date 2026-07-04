@@ -112,6 +112,12 @@ export type CreateActivityRequest = {
   notes?: string | null;
   productUsages?: ActivityProductUsageInput[];
   allowInventoryShortage: boolean;
+  sourceOccurrenceId?: UUID | null;
+};
+
+export type ClosedOccurrenceSummary = {
+  id: UUID;
+  status: "done";
 };
 
 export type CreateActivityInput = {
@@ -202,6 +208,7 @@ export type CreateActivityResult = {
   quarantinePeriods: QuarantinePeriod[];
   suggestedTasks: SuggestedTask[];
   warnings: string[];
+  closedOccurrence: ClosedOccurrenceSummary | null;
 };
 
 export type ActivityCorrectionDirection = "increase_lot" | "decrease_lot";
