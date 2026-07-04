@@ -3,6 +3,7 @@ import type {
   CalendarFeed,
   CalendarProblemItem,
   CalendarQuarantinePeriodItem,
+  CalendarScheduleOccurrenceItem,
   CalendarTaskItem,
   CalendarWeatherEventItem
 } from "./calendar.types.js";
@@ -14,7 +15,8 @@ export function toCalendarFeedDto(feed: CalendarFeed): CalendarFeedDto {
     quarantinePeriods: feed.quarantinePeriods.map(toCalendarQuarantinePeriodDto),
     weatherEvents: feed.weatherEvents.map(toCalendarWeatherEventDto),
     problemDates: feed.problemDates,
-    problems: feed.problems.map((p) => ({ ...p }))
+    problems: feed.problems.map((p) => ({ ...p })),
+    scheduleOccurrences: feed.scheduleOccurrences.map((o) => ({ ...o }))
   };
 }
 
@@ -50,6 +52,7 @@ type CalendarTaskDto = CalendarTaskItem;
 type CalendarQuarantinePeriodDto = CalendarQuarantinePeriodItem;
 type CalendarWeatherEventDto = CalendarWeatherEventItem;
 type CalendarProblemDto = CalendarProblemItem;
+type CalendarScheduleOccurrenceDto = CalendarScheduleOccurrenceItem;
 
 type CalendarFeedDto = {
   activities: CalendarActivityDto[];
@@ -58,4 +61,5 @@ type CalendarFeedDto = {
   weatherEvents: CalendarWeatherEventDto[];
   problemDates: string[];
   problems: CalendarProblemDto[];
+  scheduleOccurrences: CalendarScheduleOccurrenceDto[];
 };

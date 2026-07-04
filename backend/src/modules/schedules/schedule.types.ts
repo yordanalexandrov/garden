@@ -152,6 +152,35 @@ export type UpdateScheduleInput = {
   archivedAt?: Date | null;
 };
 
+export type ScheduleOccurrenceDetail = ScheduleOccurrence & {
+  placeId: UUID;
+  activityType: ScheduleActivityType;
+  amountMinutes: number | null;
+  notes: string | null;
+  targetScopeType: TargetScopeType;
+  targets: TargetSummary[];
+};
+
+export type ScheduleOccurrenceCalendarItem = {
+  id: UUID;
+  scheduleId: UUID;
+  placeId: UUID;
+  activityType: ScheduleActivityType;
+  scheduledDate: string;
+  scheduledTime: string;
+  status: OccurrenceStatus;
+  amountMinutes: number | null;
+  targetScopeType: TargetScopeType;
+  targetSummary: string;
+};
+
+export type OccurrenceStatusPatch = {
+  status: OccurrenceStatus;
+  snoozedUntil?: Date | null;
+  snoozeType?: SnoozeType | null;
+  activityId?: UUID | null;
+};
+
 export type CreateScheduleTargetInput = {
   scheduleId: UUID;
   targetType: TargetType;
@@ -180,4 +209,20 @@ export interface SchedulesRepository {
   discardFutureOpenOccurrences(scheduleId: UUID, fromDate: string, db?: DbHandle): Promise<void>;
   listUpcomingOccurrences(scheduleId: UUID, fromDate: string, limit: number, db?: DbHandle): Promise<ScheduleOccurrence[]>;
   getPlaceTimezone(accountId: UUID, placeId: UUID, db?: DbHandle): Promise<string | null>;
+  findOccurrenceById(accountId: UUID, occurrenceId: UUID, db?: DbHandle): Promise<ScheduleOccurrence | null>;
+  updateOccurrenceStatus(
+    accountId: UUID,
+    occurrenceId: UUID,
+    allowedStatuses: OccurrenceStatus[],
+    patch: OccurrenceStatusPatch,
+    db?: DbHandle
+  ): Promise<ScheduleOccurrence | null>;
+  occurrenceExistsForDate(scheduleId: UUID, scheduledDate: string, statuses: OccurrenceStatus[], db?: DbHandle): Promise<boolean>;
+  listOccurrencesInRange(
+    accountId: UUID,
+    from: string,
+    to: string,
+    placeId: UUID | undefined,
+    db?: DbHandle
+  ): Promise<ScheduleOccurrenceCalendarItem[]>;
 }

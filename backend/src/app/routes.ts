@@ -20,6 +20,7 @@ import { registerPlacesRoutes } from "../modules/places/places.routes.js";
 import { registerPlantsRoutes } from "../modules/plants/plants.routes.js";
 import { registerProblemsRoutes } from "../modules/problems/problems.routes.js";
 import { registerProductUsageRuleRoutes, registerProductsRoutes } from "../modules/products/products.routes.js";
+import { registerScheduleOccurrencesRoutes } from "../modules/schedules/schedule-occurrences.routes.js";
 import { registerSchedulesRoutes } from "../modules/schedules/schedules.routes.js";
 import { registerTasksRoutes } from "../modules/tasks/tasks.routes.js";
 import { registerPlaceWeatherRoutes, registerWeatherRoutes } from "../modules/weather/weather.routes.js";
@@ -70,6 +71,7 @@ export const registerApiRoutes: FastifyPluginAsync<ApiRouteOptions> = async (app
   await app.register(registerProblemsRoutes, { prefix: "/problems", ...businessRouteOptions });
   await app.register(registerTasksRoutes, { prefix: "/tasks", ...businessRouteOptions });
   await app.register(registerSchedulesRoutes, { prefix: "/schedules", ...businessRouteOptions });
+  await app.register(registerScheduleOccurrencesRoutes, { prefix: "/schedule-occurrences", ...businessRouteOptions });
   await app.register(registerPlaceWeatherRoutes, { prefix: "/places/:placeId/weather", ...businessRouteOptions });
   await app.register(registerWeatherRoutes, { prefix: "/weather", ...businessRouteOptions });
   await app.register(registerCalendarRoutes, { prefix: "/calendar", ...businessRouteOptions });

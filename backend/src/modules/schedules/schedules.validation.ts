@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { paginationQuerySchema, uuidSchema } from "../../shared/validation/common-schemas.js";
 import { TARGET_SCOPE_TYPES } from "../targets/target-resolver.types.js";
-import { SCHEDULE_ACTIVITY_TYPES, SCHEDULE_FREQUENCIES, SCHEDULE_STATUSES } from "./schedule.types.js";
+import { SCHEDULE_ACTIVITY_TYPES, SCHEDULE_FREQUENCIES, SCHEDULE_STATUSES, SNOOZE_TYPES } from "./schedule.types.js";
 
 const optionalTextBodyFieldSchema = z.string().trim().nullable().optional();
 const dateOnlySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD date");
@@ -25,6 +25,16 @@ const optionalTargetSelectionSchema = z
 export const scheduleParamsSchema = z.object({
   scheduleId: uuidSchema
 });
+
+export const occurrenceParamsSchema = z.object({
+  occurrenceId: uuidSchema
+});
+
+export const snoozeOccurrenceBodySchema = z
+  .object({
+    type: z.enum(SNOOZE_TYPES)
+  })
+  .strict();
 
 export const scheduleListQuerySchema = paginationQuerySchema.extend({
   placeId: z.preprocess((value) => (value === undefined || value === "" ? undefined : value), uuidSchema.optional()),
@@ -97,6 +107,8 @@ export const updateScheduleBodySchema = z
   });
 
 export type ScheduleParams = z.infer<typeof scheduleParamsSchema>;
+export type OccurrenceParams = z.infer<typeof occurrenceParamsSchema>;
+export type SnoozeOccurrenceBody = z.infer<typeof snoozeOccurrenceBodySchema>;
 export type ScheduleListQuery = z.infer<typeof scheduleListQuerySchema>;
 export type CreateScheduleBody = z.infer<typeof createScheduleBodySchema>;
 export type UpdateScheduleBody = z.infer<typeof updateScheduleBodySchema>;

@@ -10,9 +10,12 @@ import type {
   CalendarQuery,
   CalendarQuarantinePeriodItem,
   CalendarRepository,
+  CalendarScheduleOccurrenceItem,
   CalendarTaskItem,
   CalendarWeatherEventItem
 } from "./calendar.types.js";
+
+const CALENDAR_OCCURRENCE_STATUSES = ["pending", "snoozed", "missed", "done"] as const;
 
 export class KyselyCalendarRepository implements CalendarRepository {
   constructor(private readonly dbHandle: DbHandle) {}
@@ -65,6 +68,59 @@ export class KyselyCalendarRepository implements CalendarRepository {
       dateTime: row.performed_at,
       title: titleFromType(row.activity_type),
       placeId: row.place_id,
+      targetSummary: targetSummary(row.target_count)
+    }));
+  }
+
+  async listScheduleOccurrences(
+    accountId: UUID,
+    query: CalendarQuery,
+    db: DbHandle = this.dbHandle
+  ): Promise<CalendarScheduleOccurrenceItem[]> {
+    let builder = db.db
+      .selectFrom("schedule_occurrences as occ")
+      .innerJoin("schedules as s", "s.id", "occ.schedule_id")
+      .select((eb) => [
+        "occ.id as id",
+        "occ.schedule_id as schedule_id",
+        "s.place_id as place_id",
+        "s.activity_type as activity_type",
+        "occ.scheduled_date as scheduled_date",
+        "occ.scheduled_time as scheduled_time",
+        "occ.status as status",
+        "s.amount_minutes as amount_minutes",
+        "s.target_scope_type as target_scope_type",
+        eb
+          .selectFrom("schedule_targets as st")
+          .select(sql<string>`count(*)`.as("target_count"))
+          .whereRef("st.schedule_id", "=", "s.id")
+          .as("target_count")
+      ])
+      .where("occ.account_id", "=", accountId)
+      .where("s.archived_at", "is", null)
+      .where("occ.scheduled_date", ">=", query.from)
+      .where("occ.scheduled_date", "<=", query.to)
+      .where("occ.status", "in", [...CALENDAR_OCCURRENCE_STATUSES])
+      .orderBy("occ.scheduled_date", "asc")
+      .orderBy("occ.id", "asc");
+
+    if (query.placeId !== undefined) {
+      builder = builder.where("s.place_id", "=", query.placeId);
+    }
+
+    const rows = await builder.execute();
+
+    return rows.map((row) => ({
+      id: row.id,
+      type: "scheduleOccurrence",
+      scheduleId: row.schedule_id,
+      activityType: row.activity_type,
+      scheduledDate: row.scheduled_date,
+      scheduledTime: row.scheduled_time.length >= 5 ? row.scheduled_time.slice(0, 5) : row.scheduled_time,
+      status: row.status,
+      amountMinutes: row.amount_minutes,
+      placeId: row.place_id,
+      targetScopeType: row.target_scope_type,
       targetSummary: targetSummary(row.target_count)
     }));
   }

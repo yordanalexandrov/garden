@@ -1,4 +1,11 @@
-import type { PaginatedSchedules, Schedule, ScheduleDetail, ScheduleListItem, ScheduleOccurrence } from "./schedule.types.js";
+import type {
+  PaginatedSchedules,
+  Schedule,
+  ScheduleDetail,
+  ScheduleListItem,
+  ScheduleOccurrence,
+  ScheduleOccurrenceDetail
+} from "./schedule.types.js";
 
 export function toScheduleListDto(schedules: PaginatedSchedules): ScheduleListDto {
   return {
@@ -19,6 +26,18 @@ export function toScheduleDetailDto(schedule: ScheduleDetail): ScheduleDetailDto
 
 export function toScheduleMutationDto(schedule: ScheduleDetail): ScheduleDetailDto {
   return toScheduleDetailDto(schedule);
+}
+
+export function toScheduleOccurrenceDetailDto(detail: ScheduleOccurrenceDetail): ScheduleOccurrenceDetailDto {
+  return {
+    ...toOccurrenceDto(detail),
+    placeId: detail.placeId,
+    activityType: detail.activityType,
+    amountMinutes: detail.amountMinutes,
+    notes: detail.notes,
+    targetScopeType: detail.targetScopeType,
+    targets: detail.targets
+  };
 }
 
 export function toOccurrenceDto(occurrence: ScheduleOccurrence): ScheduleOccurrenceDto {
@@ -117,4 +136,13 @@ type ScheduleBaseDto = {
 type ScheduleDetailDto = ScheduleBaseDto & {
   targets: ScheduleDetail["targets"];
   upcomingOccurrences: ScheduleOccurrenceDto[];
+};
+
+type ScheduleOccurrenceDetailDto = ScheduleOccurrenceDto & {
+  placeId: string;
+  activityType: string;
+  amountMinutes: number | null;
+  notes: string | null;
+  targetScopeType: string;
+  targets: ScheduleDetail["targets"];
 };
