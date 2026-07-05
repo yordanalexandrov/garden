@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signa
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { firstValueFrom } from 'rxjs';
 
@@ -12,6 +13,7 @@ import { EmptyState } from '../../../../../shared/components/empty-state/empty-s
 import { LoadingIndicator } from '../../../../../shared/components/loading-indicator/loading-indicator';
 import { PageHeader } from '../../../../../shared/components/page-header/page-header';
 import { ApiErrorSummary } from '../../../../../shared/forms/api-error-summary/api-error-summary';
+import { NotificationTestDialog } from '../../components/notification-test-dialog/notification-test-dialog';
 import { BrowserPushSubscriptionService } from '../../data-access/browser-push.service';
 import { NotificationsApiService } from '../../data-access/notifications-api.service';
 import {
@@ -19,6 +21,7 @@ import {
   NotificationPermissionState,
   PushSubscriptionListItem,
   RegisterPushSubscriptionRequest,
+  SendTestNotificationRequest,
 } from '../../notifications.models';
 
 @Component({
@@ -66,6 +69,7 @@ export class NotificationSettingsPage {
   private readonly browserPush = inject(BrowserPushSubscriptionService);
   private readonly notificationsApi = inject(NotificationsApiService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly dialog = inject(MatDialog);
 
   constructor() {
     this.refreshBrowserState();
@@ -187,6 +191,43 @@ export class NotificationSettingsPage {
       this.loadSubscriptions();
     } catch (error) {
       this.actionMessage.set(mapApiError(error).message);
+    }
+  }
+
+  /**
+   * Temporary developer tool: opens the test dialog and, on submit, sends the
+   * notification to all of the account's active devices via the backend.
+   */
+  async openTestDialog(): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
+
+    const dialogRef = this.dialog.open<
+      NotificationTestDialog,
+      undefined,
+      SendTestNotificationRequest
+    >(NotificationTestDialog);
+    const request = await firstValueFrom(dialogRef.afterClosed());
+
+    if (request === undefined) {
+      return;
+    }
+
+    this.busy.set(true);
+    this.actionMessage.set(null);
+
+    try {
+      const result = await firstValueFrom(this.notificationsApi.sendTestNotification(request));
+      this.actionMessage.set(
+        result.devices === 0
+          ? 'Няма регистрирани устройства за този акаунт.'
+          : `Изпратени: ${result.sent} / ${result.devices} устройства (грешки: ${result.failed}).`,
+      );
+    } catch (error) {
+      this.actionMessage.set(mapApiError(error).message);
+    } finally {
+      this.busy.set(false);
     }
   }
 }

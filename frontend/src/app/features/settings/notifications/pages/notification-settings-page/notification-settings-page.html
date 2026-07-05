@@ -62,6 +62,10 @@
         <mat-icon aria-hidden="true" fontIcon="refresh" />
         Refresh
       </button>
+      <button mat-stroked-button type="button" [disabled]="busy()" (click)="openTestDialog()">
+        <mat-icon aria-hidden="true" fontIcon="send" />
+        Тест
+      </button>
     </mat-card-actions>
   </mat-card>
 
