@@ -35,10 +35,10 @@ pm2 save
 echo "==> Building frontend"
 cd "$FRONTEND_DIR"
 npm ci
-npm run build
+npm run build -- --configuration production
 
 echo "==> Syncing frontend build to $FRONTEND_DEPLOY_DIR"
-mkdir -p "$FRONTEND_DEPLOY_DIR"
-rsync -a --delete "$FRONTEND_BUILD_DIR/" "$FRONTEND_DEPLOY_DIR/"
+sudo mkdir -p "$FRONTEND_DEPLOY_DIR"
+sudo rsync -a --delete "$FRONTEND_BUILD_DIR/" "$FRONTEND_DEPLOY_DIR/"
 
 echo "==> Deploy complete"
