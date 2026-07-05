@@ -19,6 +19,7 @@ type ListResponse = {
   data: { items: Array<{ id: string; endpoint: string; isActive: boolean; createdAt: string }> };
 };
 type DeactivateResponse = { data: { deactivated: boolean } };
+type TestResponse = { data: { devices: number; sent: number; failed: number } };
 
 const REGISTER_BODY = {
   endpoint: "https://push-service.example/device-a",
@@ -169,6 +170,68 @@ describeDatabase("Push subscription routes with database", () => {
 
     const afterState = await countSubscriptions(pool, REGISTER_BODY.endpoint);
     expect(afterState.active).toBe(0);
+  });
+
+  it("sends a test notification to the account's active devices and validates the body", async () => {
+    const unauthenticated = await app!.inject({
+      method: "POST",
+      url: "/api/v1/push/test",
+      payload: { title: "T", body: "B", type: "task_reminder" }
+    });
+    expect(unauthenticated.statusCode).toBe(401);
+
+    const invalidType = await app!.inject({
+      method: "POST",
+      url: "/api/v1/push/test",
+      headers: accountAAuthHeaders(),
+      payload: { title: "T", body: "B", type: "not_a_type" }
+    });
+    expect(invalidType.statusCode).toBe(400);
+    expect(invalidType.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+
+    const missingTitle = await app!.inject({
+      method: "POST",
+      url: "/api/v1/push/test",
+      headers: accountAAuthHeaders(),
+      payload: { body: "B", type: "task_reminder" }
+    });
+    expect(missingTitle.statusCode).toBe(400);
+
+    // No devices registered yet for account A.
+    const noDevices = await app!.inject({
+      method: "POST",
+      url: "/api/v1/push/test",
+      headers: accountAAuthHeaders(),
+      payload: { title: "Тест", body: "Здравей", type: "schedule_occurrence" }
+    });
+    expect(noDevices.statusCode).toBe(200);
+    expect(parse<TestResponse>(noDevices).data).toEqual({ devices: 0, sent: 0, failed: 0 });
+
+    // Register a device, then the send targets it (test push adapter succeeds).
+    await app!.inject({
+      method: "POST",
+      url: "/api/v1/push/subscriptions",
+      headers: accountAAuthHeaders(),
+      payload: REGISTER_BODY
+    });
+
+    const withDevice = await app!.inject({
+      method: "POST",
+      url: "/api/v1/push/test",
+      headers: accountAAuthHeaders(),
+      payload: { title: "Тест", body: "Здравей", tag: "manual", type: "schedule_occurrence" }
+    });
+    expect(withDevice.statusCode).toBe(200);
+    expect(parse<TestResponse>(withDevice).data).toEqual({ devices: 1, sent: 1, failed: 0 });
+
+    // Account B has no devices, so its send never reaches account A's device.
+    const otherAccount = await app!.inject({
+      method: "POST",
+      url: "/api/v1/push/test",
+      headers: accountBAuthHeaders(),
+      payload: { title: "T", body: "B", type: "task_reminder" }
+    });
+    expect(parse<TestResponse>(otherAccount).data).toEqual({ devices: 0, sent: 0, failed: 0 });
   });
 });
 

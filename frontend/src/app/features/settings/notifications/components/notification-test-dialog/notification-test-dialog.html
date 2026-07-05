@@ -1,0 +1,36 @@
+<h2 mat-dialog-title>Тестова нотификация</h2>
+<mat-dialog-content>
+  <form [formGroup]="form" class="test-notification-form">
+    <mat-form-field appearance="outline" class="full-width">
+      <mat-label>Заглавие</mat-label>
+      <input matInput formControlName="title" maxlength="120" placeholder="Заглавие на нотификацията" />
+      <mat-error>Полето е задължително</mat-error>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="full-width">
+      <mat-label>Текст</mat-label>
+      <textarea matInput formControlName="body" rows="3" maxlength="300" placeholder="Съдържание..."></textarea>
+      <mat-error>Полето е задължително</mat-error>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="full-width">
+      <mat-label>Тип</mat-label>
+      <mat-select formControlName="type">
+        @for (option of typeOptions; track option.value) {
+          <mat-option [value]="option.value">{{ option.label }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="full-width">
+      <mat-label>Tag (незадължително)</mat-label>
+      <input matInput formControlName="tag" maxlength="120" placeholder="Групиращ таг" />
+    </mat-form-field>
+  </form>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="cancel()">Откажи</button>
+  <button mat-flat-button type="button" color="primary" (click)="submit()" [disabled]="form.invalid">
+    Изпрати
+  </button>
+</mat-dialog-actions>

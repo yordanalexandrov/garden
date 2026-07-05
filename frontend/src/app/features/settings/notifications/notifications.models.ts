@@ -34,6 +34,24 @@ export interface PushSubscriptionListResult {
   readonly items: readonly PushSubscriptionListItem[];
 }
 
+/** `data.type` a manual test notification can impersonate; mirrors the backend. */
+export type TestNotificationType = 'task_reminder' | 'schedule_occurrence';
+
+/** Fields sent to the temporary test-notification endpoint. */
+export interface SendTestNotificationRequest {
+  readonly title: string;
+  readonly body: string;
+  readonly tag?: string;
+  readonly type: TestNotificationType;
+}
+
+export interface SendTestNotificationResult {
+  /** Active devices the notification was attempted against. */
+  readonly devices: number;
+  readonly sent: number;
+  readonly failed: number;
+}
+
 /** Browser Notification permission, plus an `unsupported` sentinel. */
 export type NotificationPermissionState = 'default' | 'granted' | 'denied' | 'unsupported';
 

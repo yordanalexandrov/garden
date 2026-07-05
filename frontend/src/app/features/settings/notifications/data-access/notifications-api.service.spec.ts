@@ -3,7 +3,10 @@ import { of } from 'rxjs';
 
 import { ApiClient } from '../../../../core/api/api-client';
 import { NotificationsApiService } from './notifications-api.service';
-import { RegisterPushSubscriptionRequest } from '../notifications.models';
+import {
+  RegisterPushSubscriptionRequest,
+  SendTestNotificationRequest,
+} from '../notifications.models';
 
 describe('Phase 26 notifications API service', () => {
   const api = { get: vi.fn(), post: vi.fn() };
@@ -59,5 +62,24 @@ describe('Phase 26 notifications API service', () => {
     service.deactivateSubscription('sub-1').subscribe();
 
     expect(api.post).toHaveBeenCalledWith('/push/subscriptions/sub-1/deactivate', {});
+  });
+
+  it('sends a test notification through the push test endpoint', () => {
+    api.post.mockReturnValue(of({ devices: 1, sent: 1, failed: 0 }));
+    const service = TestBed.inject(NotificationsApiService);
+    const request: SendTestNotificationRequest = {
+      title: 'Тест',
+      body: 'Здравей',
+      tag: 'manual',
+      type: 'schedule_occurrence',
+    };
+
+    let result: unknown;
+    service.sendTestNotification(request).subscribe((value) => {
+      result = value;
+    });
+
+    expect(api.post).toHaveBeenCalledWith('/push/test', request);
+    expect(result).toEqual({ devices: 1, sent: 1, failed: 0 });
   });
 });

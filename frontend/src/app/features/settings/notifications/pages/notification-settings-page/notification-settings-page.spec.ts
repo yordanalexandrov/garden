@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { of, throwError } from 'rxjs';
 
@@ -26,7 +27,9 @@ describe('Phase 26 notification settings page', () => {
     listSubscriptions: vi.fn(),
     registerSubscription: vi.fn(),
     deactivateSubscription: vi.fn(),
+    sendTestNotification: vi.fn(),
   };
+  const dialog = { open: vi.fn() };
 
   beforeEach(() => {
     browserPush.getSupport.mockReturnValue('supported');
@@ -38,12 +41,15 @@ describe('Phase 26 notification settings page', () => {
     notificationsApi.listSubscriptions.mockReturnValue(of({ items: [] }));
     notificationsApi.registerSubscription.mockReturnValue(of({ registered: true }));
     notificationsApi.deactivateSubscription.mockReturnValue(of({ deactivated: true }));
+    notificationsApi.sendTestNotification.mockReturnValue(of({ devices: 1, sent: 1, failed: 0 }));
+    dialog.open.mockReturnValue({ afterClosed: () => of(undefined) });
 
     TestBed.configureTestingModule({
       providers: [
         provideNoopAnimations(),
         { provide: BrowserPushSubscriptionService, useValue: browserPush },
         { provide: NotificationsApiService, useValue: notificationsApi },
+        { provide: MatDialog, useValue: dialog },
       ],
     });
   });
@@ -171,6 +177,30 @@ describe('Phase 26 notification settings page', () => {
     // Another device is registered, but not this browser → not enabled here.
     expect(fixture.componentInstance.isEnabled()).toBe(false);
     expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('enabled on this device');
+  });
+
+  it('sends a test notification with the dialog result and reports the outcome', async () => {
+    const request = { title: 'Тест', body: 'Здравей', type: 'schedule_occurrence' as const };
+    dialog.open.mockReturnValue({ afterClosed: () => of(request) });
+    notificationsApi.sendTestNotification.mockReturnValue(of({ devices: 2, sent: 2, failed: 0 }));
+    const fixture = TestBed.createComponent(NotificationSettingsPage);
+    fixture.detectChanges();
+
+    await fixture.componentInstance.openTestDialog();
+    fixture.detectChanges();
+
+    expect(notificationsApi.sendTestNotification).toHaveBeenCalledWith(request);
+    expect(fixture.componentInstance.actionMessage()).toContain('2 / 2');
+  });
+
+  it('does not send a test notification when the dialog is dismissed', async () => {
+    dialog.open.mockReturnValue({ afterClosed: () => of(undefined) });
+    const fixture = TestBed.createComponent(NotificationSettingsPage);
+    fixture.detectChanges();
+
+    await fixture.componentInstance.openTestDialog();
+
+    expect(notificationsApi.sendTestNotification).not.toHaveBeenCalled();
   });
 
   it('renders a canonical API error when the subscription list fails to load', () => {

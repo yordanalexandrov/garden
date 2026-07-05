@@ -7,6 +7,8 @@ import {
   PushSubscriptionListResult,
   RegisterPushSubscriptionRequest,
   RegisterPushSubscriptionResult,
+  SendTestNotificationRequest,
+  SendTestNotificationResult,
 } from '../notifications.models';
 
 @Injectable({ providedIn: 'root' })
@@ -28,5 +30,12 @@ export class NotificationsApiService {
       `/push/subscriptions/${encodeURIComponent(subscriptionId)}/deactivate`,
       {},
     );
+  }
+
+  /** Temporary: sends a test notification to all of the account's active devices. */
+  sendTestNotification(
+    request: SendTestNotificationRequest,
+  ): Observable<SendTestNotificationResult> {
+    return this.api.post<SendTestNotificationResult>('/push/test', request);
   }
 }

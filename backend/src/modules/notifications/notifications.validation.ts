@@ -15,5 +15,13 @@ export const pushSubscriptionParamsSchema = z.object({
   subscriptionId: uuidSchema
 });
 
+export const sendTestNotificationBodySchema = z.object({
+  title: z.string().min(1).max(120),
+  body: z.string().min(1).max(300),
+  tag: z.string().min(1).max(120).optional(),
+  type: z.enum(["task_reminder", "schedule_occurrence"])
+});
+
 export type RegisterPushSubscriptionBody = z.infer<typeof registerPushSubscriptionBodySchema>;
 export type PushSubscriptionParams = z.infer<typeof pushSubscriptionParamsSchema>;
+export type SendTestNotificationBody = z.infer<typeof sendTestNotificationBodySchema>;
