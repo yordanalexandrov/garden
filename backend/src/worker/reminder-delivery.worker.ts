@@ -14,6 +14,11 @@ import {
   OccurrenceDeliveryService,
   type OccurrenceDeliveryResult
 } from "../modules/schedules/occurrence-delivery.service.js";
+import { KyselyOccurrenceGenerationRepository } from "../modules/schedules/occurrence-generation.repository.js";
+import {
+  OccurrenceGenerationService,
+  type OccurrenceGenerationResult
+} from "../modules/schedules/occurrence-generation.service.js";
 
 const DEFAULT_INTERVAL_SECONDS = 60;
 const MIN_INTERVAL_SECONDS = 5;
@@ -34,11 +39,13 @@ export type ReminderDeliveryWorkerDeps = {
 export type WorkerPassResult = {
   reminders: ReminderDeliveryResult;
   occurrences: OccurrenceDeliveryResult;
+  occurrenceGeneration: OccurrenceGenerationResult;
 };
 
 export class ReminderDeliveryWorker {
   private readonly service: ReminderDeliveryService;
   private readonly occurrenceService: OccurrenceDeliveryService;
+  private readonly occurrenceGenerationService: OccurrenceGenerationService;
   private readonly intervalMs: number;
   private readonly logger: ReminderDeliveryLogger | undefined;
   private timer: NodeJS.Timeout | undefined;
@@ -59,6 +66,10 @@ export class ReminderDeliveryWorker {
       new KyselyOccurrenceDeliveryRepository(deps.db),
       pushSubscriptions,
       pushPort,
+      deps.logger === undefined ? {} : { logger: deps.logger }
+    );
+    this.occurrenceGenerationService = new OccurrenceGenerationService(
+      new KyselyOccurrenceGenerationRepository(deps.db),
       deps.logger === undefined ? {} : { logger: deps.logger }
     );
     this.intervalMs = resolveIntervalMs(deps.config);
@@ -86,8 +97,11 @@ export class ReminderDeliveryWorker {
 
   async runOnce(now: Date = new Date()): Promise<WorkerPassResult> {
     const reminders = await this.service.deliverDueReminders(now);
+    // Roll the schedule horizon forward first so occurrences that become due
+    // today are materialized before the delivery scan runs in the same pass.
+    const occurrenceGeneration = await this.occurrenceGenerationService.generateDueHorizon(now);
     const occurrences = await this.occurrenceService.deliverDueOccurrences(now);
-    return { reminders, occurrences };
+    return { reminders, occurrences, occurrenceGeneration };
   }
 
   private scheduleNext(): void {
@@ -114,7 +128,11 @@ export class ReminderDeliveryWorker {
     try {
       const result = await this.runOnce();
 
-      if (result.reminders.processed > 0 || result.occurrences.processed > 0) {
+      if (
+        result.reminders.processed > 0 ||
+        result.occurrences.processed > 0 ||
+        result.occurrenceGeneration.occurrencesCreated > 0
+      ) {
         this.logger?.info({ ...result }, "Delivery pass completed");
       }
     } catch (error) {
