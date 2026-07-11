@@ -39,8 +39,8 @@ async function createDailySchedule(app: FastifyInstance, name: string): Promise<
     }
   });
 
-  const body: { id: string } = response.json();
-  return body.id;
+  const body: { data: { id: string } } = response.json();
+  return body.data.id;
 }
 
 describeDatabase("Occurrence generation repository", () => {
