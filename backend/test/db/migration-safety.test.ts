@@ -182,6 +182,40 @@ describe("database target safety", () => {
     ).toThrow(UnsafeDatabaseTargetError);
   });
 
+  it("allows production migrations only with the explicit deploy opt-in", () => {
+    expect(() =>
+      assertSafeMigrationTarget(
+        { host: "127.0.0.1", database: "postgres", user: "postgres" },
+        { nodeEnv: "production", allowProduction: true }
+      )
+    ).not.toThrow();
+  });
+
+  it("keeps target and host guards enforced under the production opt-in", () => {
+    expect(() =>
+      assertSafeMigrationTarget(
+        { host: "db.example.com", database: "postgres", user: "postgres" },
+        { nodeEnv: "production", allowProduction: true }
+      )
+    ).toThrow(UnsafeDatabaseTargetError);
+
+    expect(() =>
+      assertSafeMigrationTarget(
+        { host: "127.0.0.1", database: "garden_prod", user: "postgres" },
+        { nodeEnv: "production", allowProduction: true }
+      )
+    ).toThrow(UnsafeDatabaseTargetError);
+  });
+
+  it("never lets a reset inherit the production migration opt-in", () => {
+    expect(() =>
+      assertSafeTestResetTarget(
+        { host: "127.0.0.1", database: "garden_test", user: "postgres" },
+        { nodeEnv: "production", allowProduction: true, allowReset: true }
+      )
+    ).toThrow(UnsafeDatabaseTargetError);
+  });
+
   it("requires a test marker or explicit override for reset targets", () => {
     expect(() =>
       assertSafeTestResetTarget({ host: "localhost", database: "garden_test", user: "garden" }, { nodeEnv: "test" })
