@@ -12,7 +12,10 @@ async function main(): Promise<void> {
   const settings = resolveDatabaseConnectionSettings(config.backendOnly);
   const target = databaseTargetFromSettings(settings);
 
-  assertSafeMigrationTarget(target, { nodeEnv: config.nodeEnv });
+  assertSafeMigrationTarget(target, {
+    nodeEnv: config.nodeEnv,
+    allowProduction: process.env.ALLOW_PRODUCTION_MIGRATIONS === "true"
+  });
 
   const pool = createPgPool(settings);
 

@@ -12,12 +12,15 @@ export class UnsafeDatabaseTargetError extends Error {
 
 export type DatabaseSafetyOptions = {
   nodeEnv: AppConfig["nodeEnv"] | undefined;
+  allowProduction?: boolean;
   allowReset?: boolean;
 };
 
 export function assertSafeMigrationTarget(target: DatabaseTarget, options: DatabaseSafetyOptions): void {
-  if (options.nodeEnv === "production") {
-    throw new UnsafeDatabaseTargetError("Refusing to run database migrations when NODE_ENV=production");
+  if (options.nodeEnv === "production" && options.allowProduction !== true) {
+    throw new UnsafeDatabaseTargetError(
+      "Refusing to run database migrations when NODE_ENV=production without ALLOW_PRODUCTION_MIGRATIONS=true"
+    );
   }
 
   if (hasProductionMarker(target)) {
@@ -30,7 +33,9 @@ export function assertSafeMigrationTarget(target: DatabaseTarget, options: Datab
 }
 
 export function assertSafeTestResetTarget(target: DatabaseTarget, options: DatabaseSafetyOptions): void {
-  assertSafeMigrationTarget(target, options);
+  // A reset drops the schema, so the deploy-time production opt-in must never
+  // reach it: resets stay refused under NODE_ENV=production unconditionally.
+  assertSafeMigrationTarget(target, { ...options, allowProduction: false });
 
   if (options.allowReset === true) {
     return;
